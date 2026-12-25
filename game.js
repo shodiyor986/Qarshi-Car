@@ -153,6 +153,8 @@ let audioCtx = null;
 let audioMaster = null;
 let audioStarted = false;
 let lastCrackerAt = 0;
+let localStreetLights = [];
+let lastNearbyLightUpdate = 0;
 let trafficLampInst = null;
 let trafficPoles = [];
 let intersections = [];
@@ -762,6 +764,26 @@ function updateSky(dt) {
   moonDisc.position.copy(camera.position).addScaledVector(mDir, 4300);
   moonDisc.visible = nightF > 0.25;
 
+  // Bulut quyosh yoki oy yo‘nalishini to‘sib qolsa, disk xira ko‘rinadi.
+  const covered = (disc, limit) => {
+    const ray = _v1.copy(disc.position).sub(camera.position).normalize();
+    for (const cloud of clouds) {
+      const to = _v2.copy(cloud.position).sub(camera.position);
+      const along = to.dot(ray);
+      if (along > 0 && along < 1200) {
+        const sideDistance = to.addScaledVector(ray, -along).length();
+        if (sideDistance < limit) return true;
+      }
+    }
+    return false;
+  };
+  const sunCovered = covered(sunDisc, 155);
+  const moonCovered = covered(moonDisc, 115);
+  sunDisc.material.transparent = true;
+  moonDisc.material.transparent = true;
+  sunDisc.material.opacity = sunCovered ? 0.2 : 0.96;
+  moonDisc.material.opacity = moonCovered ? 0.12 : 0.92;
+
   // Chiroqlar va uy derazalari
   const lampsOn = nightF > 0.32;
   if (lampGlowMat) lampGlowMat.color.setHex(lampsOn ? 0xffd47a : 0x6e6a5c);
@@ -1265,8 +1287,15 @@ async function buildLamps() {
     scene.add(pI, aI);
   }
 
-  // Lampochka yorug‘ligi
+  // Lampochka yorug‘ligi va kamera yaqinidagi haqiqiy yoritish manbalari.
   lampGlowMat = new THREE.MeshBasicMaterial({ color: 0x6e6a5c });
+  localStreetLights = [];
+  for (let i=0;i<4;i++) {
+    const light = new THREE.PointLight(0xffd58a, 0, 42, 2);
+    light.position.set(0,-100,0);
+    scene.add(light);
+    localStreetLights.push(light);
+  }
   const glowGeo = new THREE.SphereGeometry(0.3, 8, 6);
   const gI = new THREE.InstancedMesh(glowGeo, lampGlowMat, lampGlowPositions.length);
   dummy.rotation.set(0, 0, 0);
@@ -1439,6 +1468,26 @@ function buildIntersections() {
 }
 
 let trafficUpdateAt = 0;
+function updateNearbyStreetLights() {
+  if (!localStreetLights.length || !lampGlowPositions.length || simTime-lastNearbyLightUpdate<0.45) return;
+  lastNearbyLightUpdate=simTime;
+  const focus=state.inCar?state.pos:(avatar?avatar.pos:state.pos);
+  const night=state.nightF>0.32;
+  const chosen=[];
+  for (let i=0;i<lampGlowPositions.length;i++) {
+    const p=lampGlowPositions[i];
+    const d=(p.x-focus.x)*(p.x-focus.x)+(p.z-focus.z)*(p.z-focus.z);
+    if (d<95*95) chosen.push({p,d});
+  }
+  chosen.sort((a,b)=>a.d-b.d);
+  for(let i=0;i<localStreetLights.length;i++) {
+    const l=localStreetLights[i], item=chosen[i];
+    l.intensity=night&&item?22:0;
+    if(item) l.position.set(item.p.x,item.p.y,item.p.z);
+    else l.position.y=-100;
+  }
+}
+
 function updateTrafficLights() {
   if (!trafficLampInst || !trafficPoles.length || simTime - trafficUpdateAt < 0.25) return;
   trafficUpdateAt = simTime;
@@ -1636,8 +1685,9 @@ function updateBoats(dt) {
 
 function buildClouds() {
   clouds = [];
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 5; i++) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false });
+  const focus = state.pos;
+  for (let i = 0; i < 10; i++) {
     const g = new THREE.Group();
     const n = 4 + Math.floor(Math.random() * 3);
     for (let k = 0; k < n; k++) {
@@ -1647,16 +1697,22 @@ function buildClouds() {
       m.position.set((Math.random() - 0.5) * 46, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 26);
       g.add(m);
     }
-    g.position.set((Math.random() - 0.5) * 4200, 150 + Math.random() * 90, (Math.random() - 0.5) * 4200);
+    const a = i / 10 * Math.PI * 2;
+    g.position.set(focus.x + Math.cos(a) * (350 + Math.random()*350), 125 + Math.random()*65, focus.z + Math.sin(a) * (350 + Math.random()*350));
     scene.add(g);
     clouds.push(g);
   }
 }
 
 function updateClouds(dt) {
-  for (const c of clouds) {
-    c.position.x += 2.2 * dt;
-    if (c.position.x > 2300) c.position.x = -2300;
+  const focus = state.inCar ? state.pos : (avatar ? avatar.pos : state.pos);
+  for (let i=0;i<clouds.length;i++) {
+    const c=clouds[i];
+    c.position.x += 1.4 * dt;
+    if (Math.hypot(c.position.x-focus.x,c.position.z-focus.z)>1050) {
+      const a=(i/clouds.length)*Math.PI*2 + simTime*0.002;
+      c.position.set(focus.x+Math.cos(a)*520,125+(i%4)*17,focus.z+Math.sin(a)*520);
+    }
   }
 }
 
@@ -2834,6 +2890,7 @@ function animate() {
   updateFireworks(dt);
   updateCamera(dt);
   updateSky(dt);
+  updateNearbyStreetLights();
   syncCarVisual();
   updateInteractions();
   updateHUD(dt);
