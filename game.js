@@ -827,6 +827,7 @@ function buildTreesAndLamps() {
     host.add(trunk,crown);
     host.userData.fallback = new THREE.Group();
     host.userData.fallback.add(trunk,crown);
+    host.add(host.userData.fallback);
     scene.add(host);
     replaceWithWorldModel(host,'tree',7.5 + (i%3)*0.8, i*0.7);
   });
