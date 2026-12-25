@@ -11,6 +11,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 let renderer, scene, camera, clock;
 let sun, moon, ambient, playerLight;
 let carGroup, playerAvatar;
+let skyDome = null, skyMaterial = null;
 let inCar = true;
 let keys = {};
 
@@ -230,6 +231,7 @@ function init() {
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6fb6d6);
+  buildSkyDome();
   scene.fog = new THREE.Fog(0x6fb6d6, 160, 520);
 
   camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 900);
@@ -1049,6 +1051,41 @@ function createBoat(color) {
 // =========================================================
 // QOR BOLALARI
 // =========================================================
+function buildSkyDome() {
+  skyMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      topColor: { value: new THREE.Color(0x2879b7) },
+      horizonColor: { value: new THREE.Color(0xb8dff0) }
+    },
+    vertexShader: `
+      varying vec3 vWorldPosition;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      varying vec3 vWorldPosition;
+      void main() {
+        float h = normalize(vWorldPosition).y;
+        float blend = smoothstep(-0.12, 0.82, h);
+        vec3 color = mix(horizonColor, topColor, blend);
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false
+  });
+  skyDome = new THREE.Mesh(new THREE.SphereGeometry(880, 32, 20), skyMaterial);
+  skyDome.frustumCulled = false;
+  skyDome.renderOrder = -100;
+  scene.add(skyDome);
+}
+
 function buildClouds() {
   const cloudMat = new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1,transparent:true,opacity:0.88});
   for(let i=0;i<22;i++){
@@ -1293,6 +1330,7 @@ function buildCar(def) {
   const root = new THREE.Group();
   root.name = 'player-car-root';
   const fallback = createDetailedVehicle(def);
+  fallback.rotation.y = Math.PI; // zaxira kuzov ham GLB bilan bir xil old tomonga qaraydi
   root.add(fallback);
   carGroup = root;
   scene.add(carGroup);
@@ -2015,6 +2053,10 @@ function updateLighting() {
   const nightColor = new THREE.Color(0x07101f);
   scene.background.lerpColors(nightColor, dayColor, daylight);
   scene.fog.color.copy(scene.background);
+  if (skyMaterial) {
+    skyMaterial.uniforms.topColor.value.set(daylight > 0.08 ? (winter ? 0x7798b4 : 0x2879b7) : 0x07101f);
+    skyMaterial.uniforms.horizonColor.value.set(daylight > 0.08 ? (winter ? 0xc7d7e4 : 0xb8dff0) : 0x17263c);
+  }
 }
 
 // =========================================================
