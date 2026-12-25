@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Qarshi Car — 3D o'yin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Chap yuqori: pul va mashina -->
+  <div id="hud">
+    <div class="panel">
+      <div>💰 <span id="money">0</span> so'm</div>
+      <div>🚗 <span id="carName">Matiz</span></div>
+    </div>
+    <div class="panel" id="jobPanel">
+      <div class="title">Ish: <span id="jobName">yo'q</span></div>
+      <div id="jobDesc">Yangi ish qidirilmoqda...</div>
+      <div id="jobInfo"></div>
+    </div>
+  </div>
+
+  <!-- O'ng yuqori: xarita -->
+  <canvas id="minimap" width="200" height="200"></canvas>
+
+  <!-- O'ng pastki: tezlik -->
+  <div id="speed"><span id="speedVal">0</span> km/h</div>
+
+  <!-- Chap pastki: boshqaruv -->
+  <div id="controls">
+    <b>Boshqaruv</b><br>
+    W / ↑ — gaz &nbsp; S / ↓ — tormoz/orqaga<br>
+    A D / ← → — burilish &nbsp; Space — qo'l tormozi<br>
+    E — avtosalon &nbsp; X — ishni bekor qilish<br>
+    R — mashinani yo'lga qaytarish &nbsp; Esc — yopish
+  </div>
+
+  <div id="prompt">E tugma — Avtosalon</div>
+  <div id="toast"></div>
+
+  <!-- Avtosalon oynasi -->
+  <div id="shop" class="hidden">
+    <div class="shopBox">
+      <h2>🚘 Avtosalon</h2>
+      <p>Mablag': <b><span id="shopMoney">0</span> so'm</b></p>
+      <div id="carList"></div>
+      <button id="closeShop">Yopish (Esc)</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
