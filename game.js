@@ -6,8 +6,9 @@
 'use strict';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SAVE='qarshi-car-v2';
-const B={south:38.70,west:65.55,north:39.18,east:66.45};
-const MID={lat:(B.south+B.north)/2,lon:(B.west+B.east)/2};
+const B={south:38.82,west:65.74,north:38.91,east:65.86};
+// Qarshi markazi; barcha OSM koordinatalari shu nuqtaga nisbatan hisoblanadi.
+const MID={lat:38.86111,lon:65.78472};
 const METER=111320, COS=Math.cos(MID.lat*Math.PI/180);
 const toXZ=(lat,lon)=>({x:(lon-MID.lon)*METER*COS,z:-(lat-MID.lat)*METER});
 const state=(()=>{try{return JSON.parse(localStorage.getItem(SAVE))||{money:25000,owned:['damas'],car:'damas',fuel:100}}catch{return{money:25000,owned:['damas'],car:'damas',fuel:100}}})();
@@ -23,7 +24,7 @@ const cars=[
 let scene,camera,renderer,car,carBody,followCam=true,keys={},speed=0,heading=0,fuel=state.fuel||100;
 let playerMode=false,avatar,traffic=[],pedestrians=[],signals=[],snow=null,fireworks=[],gameDate=new Date(),gameSeconds=0,fireworkTimer=0,lastFine=0,newYearDone='',lastClock=0,carPaint=null,hemiLight=null,sunLight=null,crackerTimer=0;
 if(!((gameDate.getMonth()===11&&gameDate.getDate()>=10)||(gameDate.getMonth()===0&&gameDate.getDate()<=10)))gameDate=new Date(gameDate.getFullYear(),11,10,8,0,0);
-let roads=[],roadMeshes=[],buildings=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0;
+let roads=[],roadMeshes=[],buildings=[],mapMarkers=[],greenAreas=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0,lastVisibility=0;
 const roadData=[],buildingData=[],waterData=[];
 const save=()=>{state.fuel=fuel;localStorage.setItem(SAVE,JSON.stringify(state));};
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
@@ -37,7 +38,7 @@ function init(){
  hemiLight=new THREE.HemisphereLight(0xffffff,0x65704c,1.5);scene.add(hemiLight);
  sunLight=new THREE.DirectionalLight(0xfff0d2,2);sunLight.position.set(-900,1500,500);sunLight.castShadow=true;sunLight.shadow.mapSize.set(2048,2048);scene.add(sunLight);
  const g=new THREE.Mesh(new THREE.PlaneGeometry(100000,70000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
- createBoundary();createCar();createSalon();createCity();createTrafficLights();createAvatar();createPeople();createSnow();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.');setTimeout(()=>$('loading').classList.add('hidden'),1200)});
+ createBoundary();createCar();createSalon();createCity();createAvatar();createPeople();createSnow();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.');setTimeout(()=>$('loading').classList.add('hidden'),1200)});
  animate();
 }
 function createBoundary(){
@@ -89,46 +90,10 @@ function createVehicle(color){
  return group;
 }
 function createCity(){
- const origin=toXZ(38.861,65.79);
- // Asosiy va mahalla yo‘llari: 220 m katakli, binolar yo‘l koridoridan chetda.
- for(let n=-6;n<=6;n++){
-  const x=origin.x+n*180,z=origin.z+n*180,w=(n===0?17: n%3===0?12:8);
-  addRoad([{x:x,z:origin.z-1250},{x:x,z:origin.z+1250}],w,n===0?'primary':'residential');
-  addRoad([{x:origin.x-1250,z:z},{x:origin.x+1250,z:z}],w,n===0?'primary':'residential');
- }
- const palette=[0xd7c5a7,0xc8b99e,0xe2d9c7,0xbcae96,0xd6d0bd];
- for(let ix=-6;ix<6;ix++)for(let iz=-6;iz<6;iz++){
-  // Har bir blok markazi ikki ko‘cha orasida; yo‘l ustiga bino qo‘yilmaydi.
-  const cx=origin.x+(ix+.5)*180,cz=origin.z+(iz+.5)*180;
-  const count=2+(Math.random()>.55?1:0);
-  for(let k=0;k<count;k++){
-   const x=cx+(Math.random()-.5)*72,z=cz+(Math.random()-.5)*72;
-   const h=5+Math.random()*14,w=18+Math.random()*28,d=16+Math.random()*28;
-   const bld=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(palette[Math.floor(Math.random()*palette.length)]));
-   bld.position.set(x,h/2,z);bld.castShadow=true;bld.receiveShadow=true;scene.add(bld);
-   for(let wy=2.4;wy<h-1;wy+=2.5)for(let wx=-w/2+3;wx<w/2-2;wx+=5){
-    const win=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.2),new THREE.MeshStandardMaterial({color:0x9dc5ce,emissive:0x17252b,roughness:.35}));
-    win.position.set(x+wx,wy,z+d/2+.03);scene.add(win);
-   }
-  }
- }
- // Daraxtlar faqat bloklar ichida: yo‘l qatnov qismiga qo‘yilmaydi.
- for(let i=0;i<130;i++){
-  const bx=Math.floor(Math.random()*12)-6,bz=Math.floor(Math.random()*12)-6;
-  const x=origin.x+(bx+.5)*180+(Math.random()-.5)*125;
-  const z=origin.z+(bz+.5)*180+(Math.random()-.5)*125;
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,3,7),mat(0x65472c));trunk.position.set(x,1.5,z);scene.add(trunk);
-  const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random(),8,7),mat([0x3f7145,0x527d48,0x66864c][i%3]));crown.position.set(x,4,z);crown.castShadow=true;scene.add(crown);
- }
- // Ko‘cha chiroqlari asosiy yo‘l bo‘ylab.
- for(let n=-6;n<=6;n++)for(const side of [-1,1]){
-  const x=origin.x+n*180+side*11,z=origin.z-1050;
-  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,7,8),mat(0x3b4245));pole.position.set(x,3.5,z);scene.add(pole);
-  const arm=new THREE.Mesh(new THREE.BoxGeometry(2,.12,.12),mat(0x3b4245));arm.position.set(x+side,6.8,z);scene.add(arm);
-  const bulb=new THREE.PointLight(0xffd88b,0,45);bulb.position.set(x+side*1.8,6.6,z);scene.add(bulb);
- }
- if(winterActive())createHolidayDecor(origin);
+ // Sun'iy katak yo'llar va tasodifiy binolar o'chirildi.
+ // Shahar ko'chalari, binolari va yashil hududlar OSM geometriyasidan olinadi.
 }
+
 function createHolidayDecor(origin){
  const tree=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.5,.8,3,8),mat(0x604329));trunk.position.y=1.5;tree.add(trunk);
  for(let i=0;i<4;i++){const cone=new THREE.Mesh(new THREE.ConeGeometry(5-i*.9,5,12),mat(0x17633e));cone.position.y=4+i*2.2;tree.add(cone)}
@@ -136,28 +101,19 @@ function createHolidayDecor(origin){
  const star=new THREE.Mesh(new THREE.OctahedronGeometry(.8),new THREE.MeshBasicMaterial({color:0xffdf65}));star.position.y=12.1;tree.add(star);tree.position.set(origin.x+55,0,origin.z+55);scene.add(tree);
  for(let n=0;n<8;n++){const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,6,8),mat(0x374047));pole.position.set(origin.x-90+n*26,3,origin.z+15);scene.add(pole);const bulb=new THREE.PointLight([0xff5b4e,0xffd84a,0x53d9ff][n%3],1.2,35);bulb.position.set(origin.x-90+n*26,6,origin.z+15);scene.add(bulb)}
 }
-function createTrafficLights(){
- const o=toXZ(38.861,65.79);
- // Svetoforlar har bir yirik chorrahada. Signal fazalari har bir chorrahada bir xil.
- for(let ix=-6;ix<=6;ix+=2)for(let iz=-6;iz<=6;iz+=2){
-  const center={x:o.x+ix*180,z:o.z+iz*180};
-  const phase=((ix+iz+24)*3.7)%42;
-  const bulbs=[];
-  for(const [dx,dz] of [[-11,-11],[11,-11],[-11,11],[11,11]]){
-   const pole=new THREE.Group();
-   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.15,.2,5.4,8),mat(0x30383d));stem.position.y=2.7;pole.add(stem);
-   const box=new THREE.Mesh(new THREE.BoxGeometry(.9,2.35,.65),mat(0x171b1e));box.position.set(0,5.1,0);pole.add(box);
-   const lamps=[];
-   [0xe23c32,0xf5c542,0x35d45a].forEach((col,i)=>{
-    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.26,14,12),new THREE.MeshBasicMaterial({color:col}));
-    lamp.position.set(0,5.78-i*.7,.36);pole.add(lamp);lamps.push(lamp);
-   });
-   pole.position.set(center.x+dx,0,center.z+dz);
-   pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);bulbs.push(lamps);
-  }
-  signals.push({bulbs,position:new THREE.Vector3(center.x,0,center.z),phase,isRed:false});
- }
+function addTrafficSignal(x,z){
+ const pole=new THREE.Group(),stem=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,5.2,7),mat(0x30383d));
+ stem.position.y=2.6;pole.add(stem);
+ const box=new THREE.Mesh(new THREE.BoxGeometry(.78,2.1,.55),mat(0x171b1e));box.position.set(0,4.8,0);pole.add(box);
+ const lamps=[];
+ [0xe23c32,0xf5c542,0x35d45a].forEach((col,i)=>{
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),new THREE.MeshBasicMaterial({color:col}));
+  lamp.position.set(0,5.45-i*.62,.31);pole.add(lamp);lamps.push(lamp);
+ });
+ pole.position.set(x,0,z);scene.add(pole);
+ signals.push({bulbs:[lamps],position:new THREE.Vector3(x,0,z),phase:Math.random()*42,isRed:false});
 }
+
 function createAvatar(){
  avatar=new THREE.Group();const skin=mat(0xc68e68),shirt=mat(0x285b83),pants=mat(0x222d39);
  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.72,4,8),shirt);torso.position.y=1.25;avatar.add(torso);
@@ -216,20 +172,65 @@ function addBuilding(coords,tags){
  const h=Number(tags['building:levels']||0)*3.1||3+Math.random()*5;
  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMat);mesh.position.set((minX+maxX)/2,h/2,(minZ+maxZ)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);buildings.push(mesh);
 }
+function addMapLabel(x,z,label,color=0xd49a2e){
+ const group=new THREE.Group();
+ const pin=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,2.5,7),mat(color));pin.position.y=1.25;group.add(pin);
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(12,22,28,.88)';ctx.beginPath();ctx.roundRect(8,8,496,112,18);ctx.fill();
+ ctx.fillStyle='#fff';ctx.font='bold 36px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label.slice(0,26),256,64);
+ const tex=new THREE.CanvasTexture(canvas),sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+ sprite.position.y=5;sprite.scale.set(24,6,1);group.add(sprite);group.position.set(x,0,z);scene.add(group);mapMarkers.push(group);
+}
+function addGreenArea(points){
+ if(points.length<3)return;
+ const shapePts=points.map(p=>new THREE.Vector2(p.x,p.z));
+ const shape=new THREE.Shape(shapePts),geo=new THREE.ShapeGeometry(shape);
+ const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x63865a,side:THREE.DoubleSide}));
+ mesh.rotation.x=-Math.PI/2;mesh.position.y=-.04;scene.add(mesh);greenAreas.push(mesh);
+}
+function addKnownLandmarks(){
+ const places=[
+  {name:'QARSHI KO‘PRIGI',lat:38.8867,lon:65.8096,color:0xb66b38},
+  {name:'ESKI BOZOR',lat:38.868565,lon:65.802102,color:0xc58a32},
+  {name:'YANGI BOZOR',lat:38.85205,lon:65.78739,color:0xc58a32}
+ ];
+ for(const p of places){const q=toXZ(p.lat,p.lon);addMapLabel(q.x,q.z,p.name,p.color)}
+}
+function updateVisibility(){
+ const target=playerMode&&avatar?avatar.position:car.position,limit=1450,limit2=limit*limit;
+ for(const m of roadMeshes){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
+ for(const m of buildings){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
+ for(const m of mapMarkers){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
+ for(const m of greenAreas){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
+}
 async function loadOSM(){
- const q='[out:json][timeout:45];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street|track"]('+B.south+','+B.west+','+B.north+','+B.east+');way["building"]('+B.south+','+B.west+','+B.north+','+B.east+');way["waterway"]('+B.south+','+B.west+','+B.north+','+B.east+'););out tags geom;';
+ const q='[out:json][timeout:45];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street|track|pedestrian"]('+B.south+','+B.west+','+B.north+','+B.east+');way["building"]('+B.south+','+B.west+','+B.north+','+B.east+');way["waterway"]('+B.south+','+B.west+','+B.north+','+B.east+');way["landuse"~"grass|forest|recreation_ground|park"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="bus_stop"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="traffic_signals"]('+B.south+','+B.west+','+B.north+','+B.east+');node["public_transport"="platform"]('+B.south+','+B.west+','+B.north+','+B.east+'););out body geom;';
  const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let data=null;
  for(const url of endpoints){try{const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)});if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();break}catch(e){console.warn(url,e)}}
  if(!data)throw Error('OSM server unavailable');
  let roadCount=0,buildingCount=0;
- for(const el of data.elements||[]){if(!el.geometry)continue;const pts=el.geometry.map(n=>toXZ(n.lat,n.lon));
- if(el.tags?.highway){addRoad(pts,roadWidth(el.tags),el.tags.highway);roadCount++}
- else if(el.tags?.building && buildingCount<4500){addBuilding(pts,el.tags);buildingCount++}
- else if(el.tags?.waterway){const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p.x,.12,p.z)));scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x3989ad,linewidth:3})))}
+ let stopCount=0,signalCount=0,greenCount=0;
+ for(const el of data.elements||[]){
+  const tags=el.tags||{};
+  if(el.type==='node'){
+   const p=toXZ(el.lat,el.lon);
+   if(tags.highway==='bus_stop'||tags.public_transport==='platform'){
+    addMapLabel(p.x,p.z,tags.name||'AVTOBUS BEKATI',0x2477b8);stopCount++;
+   }
+   if(tags.highway==='traffic_signals'){addTrafficSignal(p.x,p.z);signalCount++}
+   continue;
+  }
+  if(!el.geometry)continue;
+  const pts=el.geometry.map(n=>toXZ(n.lat,n.lon));
+  if(tags.highway){addRoad(pts,roadWidth(tags),tags.highway);roadCount++}
+  else if(tags.building && buildingCount<2200){addBuilding(pts,tags);buildingCount++}
+  else if(tags.waterway){const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p.x,.1,p.z)));scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x3989ad,linewidth:3})))}
+  else if(tags.landuse==='grass'||tags.landuse==='forest'||tags.landuse==='recreation_ground'||tags.landuse==='park'){addGreenArea(pts);greenCount++}
  }
- // OSM ko'cha yo'llari ustiga ko'prik, daraxt va kichik ko'cha yoritgichlari keyingi optimizatsiya bosqichida qo'shiladi.
- $('loadText').textContent=roadCount+' ta yo‘l va '+buildingCount+' ta bino yuklandi.';
- drawMiniMap();toast(roadCount+' ta real OSM yo‘li yuklandi');
+ addKnownLandmarks();
+ // Xarita obyektlari uzoqda bo'lsa chizilmaydi; kamera atrofidagi hududgina ko'rsatiladi.
+ $('loadText').textContent=roadCount+' ta yo‘l, '+buildingCount+' ta bino, '+stopCount+' ta bekat yuklandi.';updateVisibility();
+ drawMiniMap();toast(roadCount+' ta real yo‘l va '+stopCount+' ta bekat yuklandi');
 }
 function nearestRoad(x,z){let best=null,dist=Infinity;for(const r of roads){const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,l2=dx*dx+dz*dz;if(!l2)continue;const t=clamp(((x-r.a.x)*dx+(z-r.a.z)*dz)/l2,0,1),px=r.a.x+t*dx,pz=r.a.z+t*dz,d=Math.hypot(x-px,z-pz);if(d<dist){dist=d;best={x:px,z:pz,d}}}return best}
 function inBounds(x,z){const lat=MID.lat-z/METER,lon=MID.lon+x/(METER*COS);return lat>=B.south&&lat<=B.north&&lon>=B.west&&lon<=B.east}
@@ -253,7 +254,7 @@ function updateCamera(){
  if(followCam){const dist=followCam===true?12:10,height=followCam===true?6:2.2;const offset=new THREE.Vector3(Math.sin(heading)*-dist,height,Math.cos(heading)*-dist);camera.position.lerp(car.position.clone().add(offset),.09);camera.lookAt(car.position.x,car.position.y+1.2,car.position.z)}
  else{camera.position.lerp(car.position.clone().add(new THREE.Vector3(0,2.1,0)),.2);camera.rotation.set(0,heading+Math.PI,0)}
 }
-function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;updateSeason(dt);updateCityLife(dt);updateFireworks(dt);updateCar(dt);updateCamera();renderer.render(scene,camera);if(job&&job.marker){job.marker.rotation.y+=dt;const d=car.position.distanceTo(job.marker.position);if(d<13)completeJob()}if(now-lastMini>250){drawMiniMap();lastMini=now}const pos=playerMode?avatar.position:car.position;const nearSalon=pos.distanceTo(salonPos)<38;const nearCar=playerMode&&avatar.position.distanceTo(car.position)<9;$('prompt').style.display=(nearSalon||nearCar)?'block':'none';$('prompt').textContent=nearSalon?'E — AVTOSALON':(nearCar?'F — MASHINAGA O‘TIRISH':'');$('actionBtn').style.display=playerMode?'block':'none';$('actionBtn').textContent='F — MASHINAGA O‘TIRISH';}
+function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;updateSeason(dt);updateCityLife(dt);updateFireworks(dt);updateCar(dt);updateCamera();if(now-lastVisibility>600){updateVisibility();lastVisibility=now}renderer.render(scene,camera);if(job&&job.marker){job.marker.rotation.y+=dt;const d=car.position.distanceTo(job.marker.position);if(d<13)completeJob()}if(now-lastMini>250){drawMiniMap();lastMini=now}const pos=playerMode?avatar.position:car.position;const nearSalon=pos.distanceTo(salonPos)<38;const nearCar=playerMode&&avatar.position.distanceTo(car.position)<9;$('prompt').style.display=(nearSalon||nearCar)?'block':'none';$('prompt').textContent=nearSalon?'E — AVTOSALON':(nearCar?'F — MASHINAGA O‘TIRISH':'');$('actionBtn').style.display=playerMode?'block':'none';$('actionBtn').textContent='F — MASHINAGA O‘TIRISH';}
 function drawMiniMap(){const c=$('minimap');if(!c)return;const g=c.getContext('2d'),w=c.width;g.clearRect(0,0,w,w);g.fillStyle='#c5c8a8';g.fillRect(0,0,w,w);g.strokeStyle='#596168';g.lineWidth=1.7;for(const r of roads){g.beginPath();g.moveTo(w/2+r.a.x/230,w/2+r.a.z/230);g.lineTo(w/2+r.b.x/230,w/2+r.b.z/230);g.stroke()}if(car){g.fillStyle='#e54836';g.beginPath();g.arc(w/2+car.position.x/230,w/2+car.position.z/230,5,0,Math.PI*2);g.fill()}}
 function openModal(title,desc,html){$('modalTitle').textContent=title;$('modalDesc').textContent=desc;$('modalContent').innerHTML=html;$('modal').classList.remove('hidden')}
 function closeModal(){$('modal').classList.add('hidden')}
