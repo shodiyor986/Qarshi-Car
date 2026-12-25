@@ -1,6 +1,6 @@
 // ============================================================
 //  QARSHI CAR — game.js (TO‘LIQ)
-//  Xarita: 2.60 km (X) x 3.40 km (Z), 1 birlik = 1 metr
+//  Xarita: taxminan 11.6 km (X) x 11.6 km (Z), 1 birlik = 1 metr
 //  Uch fayl: index.html + game.js (shu fayl) yetarli.
 //  (index.html: importmap + <script type="module" src="./game.js">)
 // ============================================================
@@ -2553,13 +2553,13 @@ function buildMinimapBase() {
   b.textBaseline = 'middle';
   b.lineWidth = 3;
   b.strokeStyle = '#ffffff';
-  b.strokeText('2.60 km', w / 2, h - 8);
+  b.strokeText('11.60 km', w / 2, h - 8);
   b.fillStyle = '#0a0a0a';
   b.fillText('2.60 km', w / 2, h - 8);
   b.save();
   b.translate(14, h / 2);
   b.rotate(-Math.PI / 2);
-  b.strokeText('3.40 km', 0, 0);
+  b.strokeText('11.60 km', 0, 0);
   b.fillText('3.40 km', 0, 0);
   b.restore();
 
