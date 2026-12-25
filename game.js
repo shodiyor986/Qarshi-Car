@@ -90,25 +90,43 @@ function createVehicle(color){
 }
 function createCity(){
  const origin=toXZ(38.861,65.79);
- // Shahar markazida ko‘cha tarmog‘i: OSM yuklanmasa ham yo‘llar bo‘sh qolmaydi.
- for(let n=-4;n<=4;n++){
-  const x=origin.x+n*220,z=origin.z+n*220,w=n===0?15:9;
-  addRoad([{x:x,z:origin.z-1050},{x:x,z:origin.z+1050}],w,n===0?'primary':'residential');
-  addRoad([{x:origin.x-1050,z:z},{x:origin.x+1050,z:z}],w,n===0?'primary':'residential');
+ // Asosiy va mahalla yo‘llari: 220 m katakli, binolar yo‘l koridoridan chetda.
+ for(let n=-6;n<=6;n++){
+  const x=origin.x+n*180,z=origin.z+n*180,w=(n===0?17: n%3===0?12:8);
+  addRoad([{x:x,z:origin.z-1250},{x:x,z:origin.z+1250}],w,n===0?'primary':'residential');
+  addRoad([{x:origin.x-1250,z:z},{x:origin.x+1250,z:z}],w,n===0?'primary':'residential');
  }
  const palette=[0xd7c5a7,0xc8b99e,0xe2d9c7,0xbcae96,0xd6d0bd];
- for(let ix=-4;ix<4;ix++)for(let iz=-4;iz<4;iz++){
-  for(let k=0;k<3;k++){
-   const x=origin.x+ix*220+(k-1)*43+(Math.random()-.5)*12,z=origin.z+iz*220+(Math.random()-.5)*95;
-   const h=5+Math.random()*13,w=22+Math.random()*20,d=18+Math.random()*22;
-   const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(palette[Math.floor(Math.random()*palette.length)]));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);
-   for(let wy=2.4;wy<h-1;wy+=2.5)for(let wx=-w/2+3;wx<w/2-2;wx+=5){const win=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.2),new THREE.MeshStandardMaterial({color:0x9dc5ce,emissive:0x17252b,roughness:.35}));win.position.set(x+wx,wy,z+d/2+.03);scene.add(win)}
+ for(let ix=-6;ix<6;ix++)for(let iz=-6;iz<6;iz++){
+  // Har bir blok markazi ikki ko‘cha orasida; yo‘l ustiga bino qo‘yilmaydi.
+  const cx=origin.x+(ix+.5)*180,cz=origin.z+(iz+.5)*180;
+  const count=2+(Math.random()>.55?1:0);
+  for(let k=0;k<count;k++){
+   const x=cx+(Math.random()-.5)*72,z=cz+(Math.random()-.5)*72;
+   const h=5+Math.random()*14,w=18+Math.random()*28,d=16+Math.random()*28;
+   const bld=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(palette[Math.floor(Math.random()*palette.length)]));
+   bld.position.set(x,h/2,z);bld.castShadow=true;bld.receiveShadow=true;scene.add(bld);
+   for(let wy=2.4;wy<h-1;wy+=2.5)for(let wx=-w/2+3;wx<w/2-2;wx+=5){
+    const win=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.2),new THREE.MeshStandardMaterial({color:0x9dc5ce,emissive:0x17252b,roughness:.35}));
+    win.position.set(x+wx,wy,z+d/2+.03);scene.add(win);
+   }
   }
  }
- // Daraxtlar yo‘l chetida va mahalla ichida.
- for(let i=0;i<110;i++){const x=origin.x+(Math.random()-.5)*1750,z=origin.z+(Math.random()-.5)*1750;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,3,7),mat(0x65472c));trunk.position.set(x,1.5,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random(),8,7),mat([0x3f7145,0x527d48,0x66864c][i%3]));crown.position.set(x,4,z);crown.castShadow=true;scene.add(crown)}
- // Yo‘l chetidagi ko‘cha chiroqlari.
- for(let n=-4;n<=4;n++)for(let side of [-1,1]){const x=origin.x+n*220+side*10,z=origin.z-850;const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,7,8),mat(0x3b4245));pole.position.set(x,3.5,z);scene.add(pole);const arm=new THREE.Mesh(new THREE.BoxGeometry(2,.12,.12),mat(0x3b4245));arm.position.set(x+side,6.8,z);scene.add(arm);const bulb=new THREE.PointLight(0xffd88b,0,45);bulb.position.set(x+side*1.8,6.6,z);scene.add(bulb)}
+ // Daraxtlar faqat bloklar ichida: yo‘l qatnov qismiga qo‘yilmaydi.
+ for(let i=0;i<130;i++){
+  const bx=Math.floor(Math.random()*12)-6,bz=Math.floor(Math.random()*12)-6;
+  const x=origin.x+(bx+.5)*180+(Math.random()-.5)*125;
+  const z=origin.z+(bz+.5)*180+(Math.random()-.5)*125;
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,3,7),mat(0x65472c));trunk.position.set(x,1.5,z);scene.add(trunk);
+  const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random(),8,7),mat([0x3f7145,0x527d48,0x66864c][i%3]));crown.position.set(x,4,z);crown.castShadow=true;scene.add(crown);
+ }
+ // Ko‘cha chiroqlari asosiy yo‘l bo‘ylab.
+ for(let n=-6;n<=6;n++)for(const side of [-1,1]){
+  const x=origin.x+n*180+side*11,z=origin.z-1050;
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,7,8),mat(0x3b4245));pole.position.set(x,3.5,z);scene.add(pole);
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(2,.12,.12),mat(0x3b4245));arm.position.set(x+side,6.8,z);scene.add(arm);
+  const bulb=new THREE.PointLight(0xffd88b,0,45);bulb.position.set(x+side*1.8,6.6,z);scene.add(bulb);
+ }
  if(winterActive())createHolidayDecor(origin);
 }
 function createHolidayDecor(origin){
@@ -120,23 +138,25 @@ function createHolidayDecor(origin){
 }
 function createTrafficLights(){
  const o=toXZ(38.861,65.79);
- // Svetoforlar 220 metrlik ko‘cha tarmog‘idagi chorrahalarga joylashtiriladi.
- const intersections=[];
- for(let n=-4;n<=4;n++){intersections.push({x:o.x+n*220,z:o.z});intersections.push({x:o.x,z:o.z+n*220})}
- const seen=new Set();
- for(const center of intersections){
-  const key=Math.round(center.x)+":"+Math.round(center.z);if(seen.has(key))continue;seen.add(key);
-  const phase=Math.random()*42;
-  for(const [dx,dz] of [[-10,-10],[10,-10],[-10,10],[10,10]]){
+ // Svetoforlar har bir yirik chorrahada. Signal fazalari har bir chorrahada bir xil.
+ for(let ix=-6;ix<=6;ix++)for(let iz=-6;iz<=6;iz++){
+  const center={x:o.x+ix*180,z:o.z+iz*180};
+  const phase=((ix+iz+24)*3.7)%42;
+  const bulbs=[];
+  for(const [dx,dz] of [[-11,-11],[11,-11],[-11,11],[11,11]]){
    const pole=new THREE.Group();
-   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,5.2,8),mat(0x30383d));stem.position.y=2.6;pole.add(stem);
-   const box=new THREE.Mesh(new THREE.BoxGeometry(.85,2.25,.62),mat(0x171b1e));box.position.set(0,5.05,0);pole.add(box);
-   const bulbs=[];
-   // Yuqoridan pastga: qizil, sariq, yashil.
-   [0xe23c32,0xf5c542,0x35d45a].forEach((col,i)=>{const bulb=new THREE.Mesh(new THREE.SphereGeometry(.25,14,12),new THREE.MeshBasicMaterial({color:col}));bulb.position.set(0,5.75-i*.68,.34);pole.add(bulb);bulbs.push(bulb)});
-   pole.position.set(center.x+dx,0,center.z+dz);pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);
-   if(dx===-10&&dz===-10)signals.push({bulbs,position:new THREE.Vector3(center.x,0,center.z),phase,isRed:false});
+   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.15,.2,5.4,8),mat(0x30383d));stem.position.y=2.7;pole.add(stem);
+   const box=new THREE.Mesh(new THREE.BoxGeometry(.9,2.35,.65),mat(0x171b1e));box.position.set(0,5.1,0);pole.add(box);
+   const lamps=[];
+   [0xe23c32,0xf5c542,0x35d45a].forEach((col,i)=>{
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.26,14,12),new THREE.MeshBasicMaterial({color:col}));
+    lamp.position.set(0,5.78-i*.7,.36);pole.add(lamp);lamps.push(lamp);
+   });
+   pole.position.set(center.x+dx,0,center.z+dz);
+   pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);
+   if(dx===-11&&dz===-11)bulbs.push(...lamps);
   }
+  signals.push({bulbs,position:new THREE.Vector3(center.x,0,center.z),phase,isRed:false});
  }
 }
 function createAvatar(){
@@ -177,18 +197,18 @@ function updateCityLife(dt){
  const o=toXZ(38.861,65.79);
  for(const v of traffic){v.userData.progress+=dt*11*v.userData.dir;if(v.userData.progress>950)v.userData.progress=-950;if(v.userData.progress< -950)v.userData.progress=950;if(v.userData.axis===0){v.position.set(o.x+v.userData.progress,.02,o.z+v.userData.offset);v.rotation.y=v.userData.dir>0?Math.PI/2:-Math.PI/2}else{v.position.set(o.x+v.userData.offset,.02,o.z+v.userData.progress);v.rotation.y=v.userData.dir>0?0:Math.PI}}
  for(const p of pedestrians){p.userData.turn-=dt;if(p.userData.turn<=0){p.userData.turn=2+Math.random()*5;p.userData.angle+=(Math.random()-.5)*2}p.position.x+=Math.sin(p.userData.angle)*dt*.8;p.position.z+=Math.cos(p.userData.angle)*dt*.8;p.rotation.y=p.userData.angle}
- for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const red=phase<18,amber=phase>=18&&phase<22,green=phase>=22;s.bulbs[0].material.color.setHex(red?0xff3028:0x421615);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(green?0x35ff5a:0x18351e);s.isRed=red}
+ for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const red=phase<20,amber=phase>=20&&phase<24,green=phase>=24;s.bulbs[0].material.color.setHex(red?0xff3028:0x421615);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(green?0x35ff5a:0x18351e);s.isRed=red}
 }
 function checkTrafficFine(){
  if(playerMode||Math.abs(speed)<4||performance.now()-lastFine<5000)return;
- for(const s of signals){if(car.position.distanceTo(s.position)<25&&s.isRed){const fine=50000;state.money=Math.max(0,state.money-fine);lastFine=performance.now();save();ui();toast('🚨 QIZIL CHIROQDAN O‘TDINGIZ! Jarima: 50 000 so‘m');break}}
+ for(const s of signals){if(car.position.distanceTo(s.position)<22&&s.isRed){const fine=50000;state.money=Math.max(0,state.money-fine);lastFine=performance.now();save();ui();toast('🚨 QIZIL CHIROQDAN O‘TDINGIZ! Jarima: 50 000 so‘m');break}}
 }
 function roadWidth(tags){const h=tags.highway||'';return ({motorway:15,trunk:13,primary:12,secondary:10,tertiary:8,residential:6,unclassified:5,service:4,living_street:4,track:3,path:2,footway:1.5})[h]||5}
 function addRoad(points,width,type){
  if(points.length<2)return;
  const material=type==='motorway'||type==='trunk'?mat(0x383d42):asphalt;
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1||len>12000)continue;
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const mark=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,len*.82),mat(0xd7c99a));mark.position.set((a.x+b.x)/2,.105,(a.z+b.z)/2);mark.rotation.y=Math.atan2(dx,dz);scene.add(mark)}}
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const count=Math.max(1,Math.floor(len/9));for(let m=0;m<count;m++){const t=(m+.5)/count,mark=new THREE.Mesh(new THREE.BoxGeometry(.18,.045,3.8),mat(0xe7dfc5));mark.position.set(a.x+dx*t,.105,a.z+dz*t);mark.rotation.y=Math.atan2(dx,dz);scene.add(mark)}}}
 }
 function addBuilding(coords,tags){
  if(coords.length<4)return;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
@@ -219,7 +239,7 @@ function updateCar(dt){
  const forward=keys.KeyW||keys.ArrowUp,back=keys.KeyS||keys.ArrowDown,left=keys.KeyA||keys.ArrowLeft,right=keys.KeyD||keys.ArrowRight,brake=keys.Shift||keys.Space;
  const spec=cars.find(c=>c.id===state.car)||cars[0];if(forward&&fuel>0)speed+=spec.acc*dt;if(back)speed-=spec.acc*dt*.8;
  if(!forward&&!back)speed*=Math.pow(.986,dt*60);if(brake)speed*=Math.pow(.91,dt*60);
- speed=clamp(speed,-22,spec.max/3.6*1.25);const steer=(right?1:0)-(left?1:0);
+ speed=clamp(speed,-22,spec.max/3.6*1.25);const steer=(left?1:0)-(right?1:0);
  if(Math.abs(speed)>.25)heading+=steer*dt*(.65+Math.min(Math.abs(speed)/22,1))*Math.sign(speed);
  const nx=car.position.x+Math.sin(heading)*speed*dt,nz=car.position.z+Math.cos(heading)*speed*dt;
  if(inBounds(nx,nz)){car.position.x=nx;car.position.z=nz}else{speed=0;toast('Hudud chegarasi! Bu yerdan chiqib bo‘lmaydi.')}
