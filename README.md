@@ -37,3 +37,16 @@ OSM ma'lumotlari: © OpenStreetMap contributors, ODbL. https://www.openstreetmap
 
 ## Eslatma
 Bu hali to‘liq fotorealistik GTA darajasidagi o‘yin emas, balki yangi shahar hayoti tizimlari qo‘shilgan ishlaydigan prototip. Keyingi bosqichlarda aniq Qarshi xarita poligoni, ko‘priklar/suv havzalari, batafsil 3D avtomobil modellari, ovozlar va optimallashtirish qo‘shiladi.
+
+
+## Haqiqiy 3D avtomobil modellari (GLB)
+
+O‘yin avtomobillari Three.js GLTFLoader orqali tashqi GLB manbalaridan yuklanadi. Modellar CC0 1.0 litsenziyasida berilgan; teksturalari GLB faylining ichida saqlangan.
+
+- Damas uchun kuzovi balandroq minivan modeli: [Small Camper Minivan](https://mint.gg/free-3d-models/small-camper-minivan) — [GLB](https://cdn.mint.gg/owned-artifacts/beac1d17f8d07ceb874b8255778b36dfd1faed303fea0b430b7b2ac3fbebce0c).
+- Matiz va Leaf uchun ixcham hatchback modeli: [Teal Compact Hatchback](https://mint.gg/free-3d-models/teal-compact-hatchback) — [GLB](https://cdn.mint.gg/owned-artifacts/dad48eff30179579d60783af77430167b8331effeb817a29acf9330d67e6f2c1).
+- Nexia 3, Lacetti, Prius, BYD Seal va Tesla Model 3 uchun sedan sinfidagi model: [Realistic Modern Car](https://mint.gg/free-3d-models/realistic-modern-car) — [GLB](https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922).
+
+**Muhim:** bu bepul CC0 modellar avtomobil sinfiga mos umumiy 3D kuzovlardir; ular Damas, Matiz, Nexia, Lacetti, Prius, BYD yoki Tesla zavodining aynan original CAD modellari emas. Aniq marka/kuzov nusxasi topilganda MODEL_URLS xaritasiga alohida GLB URL qo‘shib almashtirish mumkin. Modellar tashqi CDN’dan yuklangani uchun o‘yin ishlayotganda internet aloqasi kerak.
+
+GLB yuklanmasa, o‘yin to‘xtab qolmasligi uchun avvalgi yengil fallback model ko‘rsatiladi.
