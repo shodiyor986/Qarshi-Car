@@ -34,7 +34,7 @@ function init(){
  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(renderer.domElement);
  scene.add(new THREE.HemisphereLight(0xffffff,0x65704c,1.5));
  const sun=new THREE.DirectionalLight(0xfff0d2,2);sun.position.set(-900,1500,500);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
- const g=new THREE.Mesh(new THREE.PlaneGeometry(12000,10000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(100000,70000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
  createBoundary();createCar();createSalon();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.')});
  animate();
 }
@@ -77,7 +77,7 @@ async function loadOSM(){
  let roadCount=0,buildingCount=0;
  for(const el of data.elements||[]){if(!el.geometry)continue;const pts=el.geometry.map(n=>toXZ(n.lat,n.lon));
  if(el.tags?.highway){addRoad(pts,roadWidth(el.tags),el.tags.highway);roadCount++}
- else if(el.tags?.building){addBuilding(pts,el.tags);buildingCount++}
+ else if(el.tags?.building && buildingCount<4500){addBuilding(pts,el.tags);buildingCount++}
  else if(el.tags?.waterway){const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p.x,.12,p.z)));scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x3989ad,linewidth:3})))}
  }
  // OSM ko'cha yo'llari ustiga ko'prik, daraxt va kichik ko'cha yoritgichlari keyingi optimizatsiya bosqichida qo'shiladi.
