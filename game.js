@@ -21,7 +21,7 @@ const cars=[
 {id:'tracker',name:'Tracker',price:175000,max:180,acc:28,color:0x315f45}
 ];
 let scene,camera,renderer,car,carBody,followCam=true,keys={},speed=0,heading=0,fuel=state.fuel||100;
-let playerMode=false,avatar,traffic=[],pedestrians=[],signals=[],snow=null,fireworks=[],gameDate=new Date(),gameSeconds=0,fireworkTimer=0,lastFine=0,newYearDone='',lastClock=0;
+let playerMode=false,avatar,traffic=[],pedestrians=[],signals=[],snow=null,fireworks=[],gameDate=new Date(),gameSeconds=0,fireworkTimer=0,lastFine=0,newYearDone='',lastClock=0,carPaint=null,hemiLight=null,sunLight=null,crackerTimer=0;
 let roads=[],roadMeshes=[],buildings=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0;
 const roadData=[],buildingData=[],waterData=[];
 const save=()=>{state.fuel=fuel;localStorage.setItem(SAVE,JSON.stringify(state));};
@@ -33,8 +33,8 @@ function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0xa9c9dc);scene.fog=new THREE.Fog(0xa9c9dc,1500,7000);
  camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,18000);
  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0xffffff,0x65704c,1.5));
- const sun=new THREE.DirectionalLight(0xfff0d2,2);sun.position.set(-900,1500,500);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+ hemiLight=new THREE.HemisphereLight(0xffffff,0x65704c,1.5);scene.add(hemiLight);
+ sunLight=new THREE.DirectionalLight(0xfff0d2,2);sunLight.position.set(-900,1500,500);sunLight.castShadow=true;sunLight.shadow.mapSize.set(2048,2048);scene.add(sunLight);
  const g=new THREE.Mesh(new THREE.PlaneGeometry(100000,70000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
  createBoundary();createCar();createSalon();createCity();createTrafficLights();createAvatar();createPeople();createSnow();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.');setTimeout(()=>$('loading').classList.add('hidden'),1200)});
  animate();
@@ -48,7 +48,7 @@ function createBoundary(){
 }
 function createCar(){
  car=new THREE.Group();
- const paint=mat(cars.find(c=>c.id===state.car)?.color||0xe8e8e8,.3);
+ const paint=mat(cars.find(c=>c.id===state.car)?.color||0xe8e8e8,.3);carPaint=paint;
  carBody=new THREE.Mesh(new THREE.BoxGeometry(2.05,.62,4.35),paint);carBody.position.y=.78;carBody.castShadow=true;car.add(carBody);
  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.98,.22,1.05),paint);hood.position.set(0,1.12,1.48);car.add(hood);
  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.72,.16,1.85),paint);roof.position.set(0,1.78,-.2);car.add(roof);
@@ -136,11 +136,11 @@ function updateSeason(dt){
  gameSeconds+=dt*30;gameDate=new Date(gameDate.getTime()+dt*30000);
  const h=gameDate.getHours(),m=gameDate.getMinutes(),night=h>=19||h<6;
  $('gameClock').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
- const winter=winterActive();$('winterStat').textContent=winter?'❄️ QISH • YANGI YIL':'☀️ ODDIY MAVSUM';
+ const winter=winterActive();$('winterStat').textContent=winter?'❄️ QISH • YANGI YIL':'☀️ ODDIY MAVSUM';const daylight=h>=7&&h<19;sunLight.intensity=daylight?(winter?1.25:2):.16;hemiLight.intensity=daylight?1.35:.35;
  if(snow)snow.visible=winter;
  const key=gameDate.getFullYear()+'-'+gameDate.getMonth()+'-'+gameDate.getDate();
  if(gameDate.getMonth()===11&&gameDate.getDate()===31&&h===0&&m===0&&newYearDone!==key){newYearDone=key;for(let i=0;i<14;i++)setTimeout(()=>burstFirework(car.position.x+(Math.random()-.5)*500,100+Math.random()*100,car.position.z+(Math.random()-.5)*500),i*350);toast('🎆 YANGI YIL MUBORAK! Qarshida bayram salyuti!')}
- fireworkTimer-=dt;if(winter&&night&&fireworkTimer<=0){fireworkTimer=18+Math.random()*28;burstFirework(car.position.x+(Math.random()-.5)*450,35+Math.random()*75,car.position.z+(Math.random()-.5)*450)}
+ fireworkTimer-=dt;if(winter&&night&&fireworkTimer<=0){fireworkTimer=18+Math.random()*28;burstFirework(car.position.x+(Math.random()-.5)*450,35+Math.random()*75,car.position.z+(Math.random()-.5)*450)}crackerTimer-=dt;if(winter&&night&&crackerTimer<=0){crackerTimer=7+Math.random()*13;const p=pedestrians[Math.floor(Math.random()*pedestrians.length)];if(p)burstFirework(p.position.x,2,p.position.z)}
  if(snow&&winter){const a=snow.geometry.attributes.position.array;for(let i=0;i<a.length;i+=3){a[i]+=Math.sin(gameSeconds+i)*dt*.5;a[i+1]-=dt*(3+(i%11)*.13);a[i+2]+=dt*1.2;if(a[i+1]<0){a[i+1]=70+Math.random()*25;a[i]=car.position.x+(Math.random()-.5)*500;a[i+2]=car.position.z+(Math.random()-.5)*500}}snow.geometry.attributes.position.needsUpdate=true}
  scene.fog.color.set(night?0x172334:(winter?0xb8c9d4:0xa9c9dc));scene.background.copy(scene.fog.color);
 }
@@ -153,7 +153,7 @@ function updateCityLife(dt){
  const o=toXZ(38.861,65.79);
  for(const v of traffic){v.userData.progress+=dt*11*v.userData.dir;if(v.userData.progress>950)v.userData.progress=-950;if(v.userData.progress< -950)v.userData.progress=950;if(v.userData.axis===0){v.position.set(o.x+v.userData.progress,.02,o.z+v.userData.offset);v.rotation.y=v.userData.dir>0?Math.PI/2:-Math.PI/2}else{v.position.set(o.x+v.userData.offset,.02,o.z+v.userData.progress);v.rotation.y=v.userData.dir>0?0:Math.PI}}
  for(const p of pedestrians){p.userData.turn-=dt;if(p.userData.turn<=0){p.userData.turn=2+Math.random()*5;p.userData.angle+=(Math.random()-.5)*2}p.position.x+=Math.sin(p.userData.angle)*dt*.8;p.position.z+=Math.cos(p.userData.angle)*dt*.8;p.rotation.y=p.userData.angle}
- for(const s of signals){const phase=(gameSeconds+s.phase)%42;const green=phase<18,amber=phase>=18&&phase<22,red=!green&&!amber;s.bulbs[0].material.color.setHex(green?0x35ff5a:0x18351e);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(red?0xff3028:0x421615);s.isRed=red}
+ for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const green=phase<18,amber=phase>=18&&phase<22,red=!green&&!amber;s.bulbs[0].material.color.setHex(green?0x35ff5a:0x18351e);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(red?0xff3028:0x421615);s.isRed=red}
 }
 function checkTrafficFine(){
  if(playerMode||Math.abs(speed)<4||performance.now()-lastFine<8000)return;
@@ -164,7 +164,7 @@ function addRoad(points,width,type){
  if(points.length<2)return;
  const material=type==='motorway'||type==='trunk'?mat(0x383d42):asphalt;
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1||len>1500)continue;
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width})}
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const mark=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,len*.82),mat(0xd7c99a));mark.position.set((a.x+b.x)/2,.105,(a.z+b.z)/2);mark.rotation.y=Math.atan2(dx,dz);scene.add(mark)}}
 }
 function addBuilding(coords,tags){
  if(coords.length<4)return;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
@@ -215,7 +215,7 @@ function drawMiniMap(){const c=$('minimap');if(!c)return;const g=c.getContext('2
 function openModal(title,desc,html){$('modalTitle').textContent=title;$('modalDesc').textContent=desc;$('modalContent').innerHTML=html;$('modal').classList.remove('hidden')}
 function closeModal(){$('modal').classList.add('hidden')}
 function salon(){const html=cars.map(c=>'<div class="carOption"><div><b>🚘 '+c.name+'</b><small>Tezlik: '+c.max+' km/h · '+(c.price?c.price.toLocaleString('uz-UZ')+' so‘m':'Boshlang‘ich mashina')+'</small></div><button data-buy="'+c.id+'">'+(state.owned.includes(c.id)?(state.car===c.id?'TANLANGAN':'HAYDASH'):(state.money>=c.price?'SOTIB OLISH':'MABLAG‘ YETARLI EMAS'))+'</button></div>').join('');openModal('🚘 Avtosalon','Pul: '+state.money.toLocaleString('uz-UZ')+' so‘m',html)}
-function chooseCar(id){const c=cars.find(x=>x.id===id);if(!c)return;if(!state.owned.includes(id)){if(state.money<c.price){toast('Mablag‘ yetarli emas');return}state.money-=c.price;state.owned.push(id)}state.car=id;const old=car.children[0];old.material=mat(c.color,.3);ui();save();salon();toast(c.name+' tanlandi')}
+function chooseCar(id){const c=cars.find(x=>x.id===id);if(!c)return;if(!state.owned.includes(id)){if(state.money<c.price){toast('Mablag‘ yetarli emas');return}state.money-=c.price;state.owned.push(id)}state.car=id;if(carPaint)carPaint.color.setHex(c.color);ui();save();salon();toast(c.name+' tanlandi')}
 function chooseJob(){openModal('Ish tanlash','Vazifani bajaring va pul ishlang.','<div class="jobOption"><div><b>🚕 Taksi</b><small>Yo‘lovchini olib, manzilga eltish</small></div><button data-job="taxi">BOSHLASH</button></div><div class="jobOption"><div><b>📦 Yetkazib berish</b><small>Buyurtmani belgilangan joyga eltish</small></div><button data-job="delivery">BOSHLASH</button></div><div class="jobOption"><div><b>🚚 Yuk tashish</b><small>Yukni omborga olib borish</small></div><button data-job="cargo">BOSHLASH</button></div>')}
 function startJob(type){if(job?.marker)scene.remove(job.marker);const angle=Math.random()*Math.PI*2,dist=250+Math.random()*450;const p=car.position.clone().add(new THREE.Vector3(Math.sin(angle)*dist,0,Math.cos(angle)*dist));p.x=clamp(p.x,toXZ(MID.lat,B.west).x+100,toXZ(MID.lat,B.east).x-100);p.z=clamp(p.z,toXZ(B.north,MID.lon).z+100,toXZ(B.south,MID.lon).z-100);const marker=new THREE.Mesh(new THREE.CylinderGeometry(5,5,1,24),mat(0x32bd70));marker.position.set(p.x,.6,p.z);scene.add(marker);job={type,marker,pay:type==='taxi'?7000:type==='delivery'?9000:12000};$('jobTitle').textContent=type==='taxi'?'Taksi':type==='delivery'?'Yetkazib berish':'Yuk tashish';$('jobText').textContent='Yashil belgiga boring. Mukofot: '+job.pay.toLocaleString('uz-UZ')+' so‘m';$('jobButton').textContent='VAZIFANI BEKOR QILISH';closeModal();toast('Vazifa boshlandi! Yashil belgiga boring.')}
 function completeJob(){if(!job)return;const reward=job.pay;state.money+=reward;scene.remove(job.marker);job=null;save();ui();$('jobTitle').textContent='Vazifa bajarildi!';$('jobText').textContent='Mukofot hisobingizga qo‘shildi.';$('jobButton').textContent='YANGI ISH';toast('Ajoyib! Mukofot: '+reward.toLocaleString('uz-UZ')+' so‘m.')}
