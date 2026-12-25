@@ -145,7 +145,14 @@ let clouds = [];
 let boats = [];
 let npcCars = [];
 let peds = [];
+let bicycles = [];
 let mixers = [];
+let houseWindowInst = null;
+let houseWindowsOn = false;
+let audioCtx = null;
+let audioMaster = null;
+let audioStarted = false;
+let lastCrackerAt = 0;
 let trafficLampInst = null;
 let trafficPoles = [];
 let intersections = [];
@@ -213,6 +220,48 @@ function hashRand(seed) {
 
 function fmtMoney(n) {
   return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function startCityAudio() {
+  if (audioStarted) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = new AC();
+  audioMaster = audioCtx.createGain();
+  audioMaster.gain.value = 0.16;
+  audioMaster.connect(audioCtx.destination);
+  const engine = audioCtx.createOscillator();
+  const engineGain = audioCtx.createGain();
+  engine.type = 'sawtooth';
+  engine.frequency.value = 54;
+  engineGain.gain.value = 0.018;
+  engine.connect(engineGain).connect(audioMaster);
+  engine.start();
+  audioStarted = true;
+  const tick = () => {
+    if (!audioCtx || audioCtx.state === 'closed') return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (state.nightF > 0.55 && simTime - lastCrackerAt > 5.5 + Math.random() * 7) {
+      lastCrackerAt = simTime;
+      playCrackerSound();
+    }
+    setTimeout(tick, 900);
+  };
+  tick();
+}
+
+function playCrackerSound() {
+  if (!audioCtx || !audioMaster) return;
+  const length = Math.floor(audioCtx.sampleRate * 0.22);
+  const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 5);
+  const src = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.8;
+  src.buffer = buffer;
+  src.connect(gain).connect(audioMaster);
+  src.start();
 }
 
 function forwardVec(yaw, out = new THREE.Vector3()) {
@@ -689,10 +738,10 @@ function updateSky(dt) {
   sun.target.position.set(p.x, 0, p.z);
   sun.target.updateMatrixWorld();
 
-  sun.intensity = day * 1.3 + sunset * 0.35;
+  sun.intensity = day * 1.75 + sunset * 0.42;
   _cSun.copy(_cSunset).lerp(_cDaylight, day);
   sun.color.copy(_cSun);
-  ambient.intensity = 0.12 + day * 0.5 + sunset * 0.06;
+  ambient.intensity = 0.22 + day * 0.78 + sunset * 0.08;
   ambient.color.setRGB(0.42 + 0.58 * day, 0.48 + 0.52 * day, 0.66 + 0.34 * day);
   moon.intensity = 0.3 * nightF;
 
@@ -713,9 +762,15 @@ function updateSky(dt) {
   moonDisc.position.copy(camera.position).addScaledVector(mDir, 4300);
   moonDisc.visible = nightF > 0.25;
 
-  // Chiroqlar
+  // Chiroqlar va uy derazalari
   const lampsOn = nightF > 0.32;
-  if (lampGlowMat) lampGlowMat.color.setHex(lampsOn ? 0xfff0b0 : 0x6e6a5c);
+  if (lampGlowMat) lampGlowMat.color.setHex(lampsOn ? 0xffd47a : 0x6e6a5c);
+  if (houseWindowInst && houseWindowsOn !== lampsOn) {
+    houseWindowsOn = lampsOn;
+    const windowColor = new THREE.Color(lampsOn ? 0xffc66d : 0x263b50);
+    for (let i=0;i<houseWindowInst.count;i++) houseWindowInst.setColorAt(i, windowColor);
+    if (houseWindowInst.instanceColor) houseWindowInst.instanceColor.needsUpdate = true;
+  }
 
   // Qish rang tinti
   if (cityMat) {
@@ -724,7 +779,7 @@ function updateSky(dt) {
   }
 
   // Salyutlar
-  if (state.newYear && nightF > 0.55 && rockets.length < 4 && explosions.length < 6) {
+  if (nightF > 0.62 && rockets.length < 4 && explosions.length < 6) {
     if (!updateSky._fw || simTime - updateSky._fw > 1.8) {
       updateSky._fw = simTime;
       spawnRocket();
@@ -1079,6 +1134,25 @@ async function buildHouses() {
   }
   if (!gA && !gB) addFallbackHouses(matsAll, colsAll);
 
+  // Har bir uyga ikkita deraza: tunda iliq sariq yorug‘lik beradi.
+  const windowGeo = new THREE.BoxGeometry(1.05, 0.82, 0.09);
+  const windowMat = new THREE.MeshBasicMaterial({ color: 0x263b50 });
+  houseWindowInst = new THREE.InstancedMesh(windowGeo, windowMat, houses.length * 2);
+  const winDummy = new THREE.Object3D();
+  houses.forEach((h,i) => {
+    for (const side of [-1,1]) {
+      const lx = side * 2.35;
+      winDummy.position.set(h.x + Math.cos(h.rot)*lx, 2.35*h.sy, h.z - Math.sin(h.rot)*lx);
+      winDummy.rotation.set(0,h.rot,0);
+      winDummy.scale.set(h.sx,h.sy,h.sx);
+      winDummy.updateMatrix();
+      houseWindowInst.setMatrixAt(i*2+(side>0?1:0),winDummy.matrix);
+    }
+  });
+  houseWindowInst.instanceMatrix.needsUpdate = true;
+  houseWindowInst.frustumCulled = false;
+  scene.add(houseWindowInst);
+  houseWindowsOn = false;
   console.log('[Qarshi] Uylar:', houses.length);
 }
 
@@ -1722,7 +1796,7 @@ async function buildNPCs() {
   ]);
   const templates = [tS, tH, tV];
   const palette = [0x8a8f98, 0xb0b4bb, 0x2f3b52, 0x7a2e2e, 0x2e6b4f, 0xd9d9d9];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 10; i++) {
     const run = usable[Math.floor(hashRand(i * 7.13 + 1.7) * usable.length) % usable.length];
     const tpl = templates[Math.floor(hashRand(i * 3.71 + 2.2) * 3) % 3];
     let mesh;
@@ -1773,7 +1847,7 @@ async function buildPedestrians() {
   if (!usable.length) return;
   const gltf = await loadGLB(WORLD_GLB.pedestrian);
   const clip = gltf && gltf.animations && gltf.animations.length ? gltf.animations[0] : null;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 12; i++) {
     const run = usable[Math.floor(hashRand(i * 9.17 + 4.4) * usable.length) % usable.length];
     const holder = new THREE.Group();
     scene.add(holder);
@@ -1808,6 +1882,55 @@ async function buildPedestrians() {
       speed: 1.1 + hashRand(i * 8.1 + 2.6) * 0.6,
       holder
     });
+  }
+}
+
+function buildBicycles() {
+  bicycles = [];
+  const usable = roadRuns.filter(r => r.length > 100);
+  if (!usable.length) return;
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xd43b2f, metalness: 0.55, roughness: 0.38 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.9 });
+  const riderMat = new THREE.MeshStandardMaterial({ color: 0x2772ad, roughness: 0.85 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b58e, roughness: 0.9 });
+  for (let i = 0; i < 6; i++) {
+    const bike = new THREE.Group();
+    for (const z of [-0.72, 0.72]) {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 6, 14), tireMat);
+      wheel.rotation.y = Math.PI / 2;
+      wheel.position.set(0, 0.42, z);
+      bike.add(wheel);
+    }
+    const rod = (a,b) => {
+      const d = new THREE.Vector3().subVectors(b,a);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,d.length(),6),frameMat);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+      bike.add(m);
+    };
+    const rear=new THREE.Vector3(0,0.42,-0.72), front=new THREE.Vector3(0,0.42,0.72);
+    const crank=new THREE.Vector3(0,0.43,0), seat=new THREE.Vector3(0,0.9,-0.25), handle=new THREE.Vector3(0,0.92,0.57);
+    rod(rear,crank); rod(crank,front); rod(rear,seat); rod(seat,handle); rod(handle,front);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.48,0.25),riderMat);
+    torso.position.set(0,1.35,-0.04); bike.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15,8,7),skinMat);
+    head.position.set(0,1.72,0.08); bike.add(head);
+    scene.add(bike);
+    const run=usable[Math.floor(hashRand(i*5.71+8.2)*usable.length)%usable.length];
+    bicycles.push({run,dist:hashRand(i*8.17+2.4)*run.length,dir:hashRand(i*4.9+3.1)<0.5?1:-1,speed:3.2+hashRand(i*7.3+1.2)*1.8,mesh:bike});
+  }
+}
+
+function updateBicycles(dt) {
+  for (const b of bicycles) {
+    b.dist += b.dir*b.speed*dt;
+    if (b.dist>=b.run.length){b.dist=b.run.length;b.dir=-1;}
+    if (b.dist<=0){b.dist=0;b.dir=1;}
+    sampleRun(b.run,b.dist,tmpPos,tmpDir);
+    const fx=tmpDir.x*b.dir, fz=tmpDir.z*b.dir;
+    const rx=-fz, rz=fx;
+    b.mesh.position.set(tmpPos.x+rx*(b.run.width/2+1.2),0,tmpPos.z+rz*(b.run.width/2+1.2));
+    b.mesh.rotation.y=Math.atan2(fx,fz);
   }
 }
 
@@ -2648,6 +2771,7 @@ function drawMinimap() {
 // ============================================================
 function bindInput() {
   window.addEventListener('keydown', (e) => {
+    startCityAudio();
     keys[e.code] = true;
     if (!e.repeat) pressed.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -2663,6 +2787,7 @@ function bindInput() {
 
   let dragging = false, lastX = 0, lastY = 0;
   renderer.domElement.addEventListener('pointerdown', (e) => {
+    startCityAudio();
     dragging = true; lastX = e.clientX; lastY = e.clientY;
   });
   window.addEventListener('pointermove', (e) => {
@@ -2698,6 +2823,7 @@ function animate() {
   if (state.inCar) updateDriving(dt); else updateWalking(dt);
 
   updateNPCs(dt);
+  updateBicycles(dt);
   updatePedestrians(dt);
   updateTrafficLights();
   checkFines();
@@ -2754,6 +2880,7 @@ async function init() {
   buildSnow();
   buildFireworksAssets();
   buildAvatar();
+  buildBicycles();
 
   loadGame();
   state.yaw = SPAWN.heading;
