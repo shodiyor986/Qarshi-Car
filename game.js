@@ -22,6 +22,9 @@ let rockets = [];
 let fuelStations = [];
 let salons = [];
 let boats = [];
+let clouds = [];
+let trafficSignals = [];
+let characterMixers = [];
 let nearSalon = null, nearStation = null;
 
 let money = 25000;
@@ -53,6 +56,78 @@ const MODEL_URLS = {
 };
 const gltfCache = new Map();
 const gltfFailed = new Set();
+
+// Shahar uchun tashqi 3D GLB aktivlari. Barchasi alohida yuklanadi,
+// xotirada keshlanadi va yuklanmasa geometrik zaxira model qoladi.
+const WORLD_ASSET_URLS = {
+  houseA: 'https://screenrove.com/assets/files/kenney-city-kit-commercial/building-i-city-kit-commercial-kenney.glb',
+  houseB: 'https://screenrove.com/assets/files/kenney-city-kit-commercial/building-a-city-kit-commercial-kenney.glb',
+  tree: 'https://3d.verdagris.com/assets/tree-default/model.glb',
+  streetLamp: 'https://polyfork.dev/cdn/street-lamp-b4fa26.glb',
+  trafficLight: 'https://polyfork.dev/cdn/traffic-light-5e5ae6.glb',
+  gasPump: 'https://polyfork.dev/cdn/gas-pump-5014a8.glb',
+  roadSign: 'https://polyfork.dev/cdn/road-sign-post-e35b18.glb',
+  pedestrian: 'https://polyfork.dev/cdn/man-walking-998a07.glb'
+};
+const worldGLBCache = new Map();
+
+function loadWorldGLB(key) {
+  const url = WORLD_ASSET_URLS[key];
+  if (!url) return Promise.reject(new Error('Noma’lum model: ' + key));
+  if (!worldGLBCache.has(key)) {
+    const promise = gltfLoader.loadAsync(url).catch(error => {
+      worldGLBCache.delete(key);
+      console.warn('Shahar GLB yuklanmadi:', key, error);
+      throw error;
+    });
+    worldGLBCache.set(key, promise);
+  }
+  return worldGLBCache.get(key);
+}
+
+async function replaceWithWorldModel(host, key, targetHeight, rotationY = 0) {
+  try {
+    const gltf = await loadWorldGLB(key);
+    if (!host || !host.parent) return null;
+    const model = gltf.scene.clone(true);
+    model.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (obj.material) {
+        const cloneMat = m => {
+          const c = m.clone();
+          c.envMapIntensity = 1;
+          return c;
+        };
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map(cloneMat) : cloneMat(obj.material);
+      }
+    });
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    if (!Number.isFinite(size.y) || size.y < 0.01) throw new Error('Model o‘lchami topilmadi');
+    const scale = targetHeight / size.y;
+    model.scale.setScalar(scale);
+    model.position.set(
+      -(bounds.min.x + bounds.max.x) * 0.5 * scale,
+      -bounds.min.y * scale,
+      -(bounds.min.z + bounds.max.z) * 0.5 * scale
+    );
+    model.rotation.y = rotationY;
+    host.add(model);
+    const fallback = host.userData.fallback;
+    if (fallback) {
+      host.remove(fallback);
+      host.userData.fallback = null;
+    }
+    return model;
+  } catch (error) {
+    console.warn(key + ' modeli o‘rniga zaxira model qoldirildi.', error);
+    return null;
+  }
+}
 
 // ---------- MAP COORDINATE SYSTEM ----------
 // Image normalized (u,v) in [0..1] -> world (x,z)
@@ -199,6 +274,10 @@ function init() {
   buildFuelStations();
   buildBoats();
   buildSnowKids();
+  buildClouds();
+  buildPedestrians();
+  buildTrafficSignals();
+  buildRoadSigns();
 
   // Mashina va piyoda
   buildCar(START_VEHICLE);
@@ -403,32 +482,50 @@ function buildZonesAndRoads() {
 }
 
 function drawRoadPath(points, width = 8) {
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.88 });
-  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.94 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf6f2df, roughness: 0.8 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xd8d5ca, roughness: 0.9 });
 
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i], b = points[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.1) continue;
     const mid = a.clone().add(b).multiplyScalar(0.5);
-    const len = a.distanceTo(b);
-    const ang = -Math.atan2(b.z - a.z, b.x - a.x);
+    const ang = -Math.atan2(dz, dx);
 
-    const seg = new THREE.Mesh(new THREE.PlaneGeometry(len + width * 0.4, width), roadMat);
-    seg.rotation.x = -Math.PI / 2;
-    seg.rotation.z = ang;
-    seg.position.set(mid.x, 0.05, mid.z);
-    seg.receiveShadow = true;
-    scene.add(seg);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.4, width), roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.rotation.z = ang;
+    road.position.set(mid.x, 0.052, mid.z);
+    road.receiveShadow = true;
+    scene.add(road);
 
-    // markaziy chiziq (kichik)
-    if (width >= 8) {
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.35, 0.35), lineMat);
+    // Yo‘l chetidagi oq chiziqlar.
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.13), edgeMat);
+      edge.rotation.x = -Math.PI / 2;
+      edge.rotation.z = ang;
+      const nx = -dz / len, nz = dx / len;
+      edge.position.set(mid.x + nx * side * (width * 0.43), 0.061, mid.z + nz * side * (width * 0.43));
+      scene.add(edge);
+    }
+
+    // Uzluksiz markaziy chiziq o‘rniga haqiqiy uzilgan yo‘l chiziqlari.
+    const dashLength = Math.max(1.8, Math.min(3.2, width * 0.34));
+    const gap = dashLength * 1.35;
+    for (let d = dashLength * 0.5; d < len; d += dashLength + gap) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(dashLength, 0.18), lineMat);
       dash.rotation.x = -Math.PI / 2;
       dash.rotation.z = ang;
-      dash.position.set(mid.x, 0.055, mid.z);
+      dash.position.set(a.x + dx * (d / len), 0.064, a.z + dz * (d / len));
       scene.add(dash);
     }
   }
 }
+
+// =========================================================
+// LANDMARKLAR
 
 // =========================================================
 // LANDMARKLAR (rasmdagi nomlar)
@@ -649,70 +746,36 @@ function createHouse(roofTint = 0) {
 }
 
 function buildMahallaHouses() {
-  // Uylar joylashadigan bloklarni generatsiya qilish
   const housePositions = [];
-
-  // G‘arbiy mahalla (u: 0.20..0.43, v: 0.41..0.78)
   for (let u = 0.21; u <= 0.42; u += 0.045) {
     for (let v = 0.43; v <= 0.77; v += 0.055) {
-      // Landmarklarga yaqin joyni bo‘sh qoldirish
-      if (isNearLandmark(u, v, 0.055)) continue;
-      // Yo‘l kesishmalarini bo‘sh qoldirish
-      if (isOnGridRoad(u, v)) continue;
+      if (isNearLandmark(u, v, 0.055) || isOnGridRoad(u, v)) continue;
       housePositions.push([u + (Math.random() - 0.5) * 0.012, v + (Math.random() - 0.5) * 0.012]);
     }
   }
-
-  // Shimoliy-sharqiy mahalla (u: 0.46..0.65, v: 0.13..0.45)
   for (let u = 0.47; u <= 0.64; u += 0.048) {
     for (let v = 0.14; v <= 0.44; v += 0.058) {
-      if (isNearLandmark(u, v, 0.055)) continue;
-      if (isOnGridRoad(u, v)) continue;
+      if (isNearLandmark(u, v, 0.055) || isOnGridRoad(u, v)) continue;
       housePositions.push([u + (Math.random() - 0.5) * 0.012, v + (Math.random() - 0.5) * 0.012]);
     }
   }
+  for (let i = 0; i < 12; i++) housePositions.push([0.66 + Math.random() * 0.12, 0.14 + Math.random() * 0.12]);
 
-  // Bekobod mahallasi atrofi
-  for (let i = 0; i < 12; i++) {
-    const u = 0.66 + Math.random() * 0.12;
-    const v = 0.14 + Math.random() * 0.12;
-    housePositions.push([u, v]);
-  }
-
-  // Ko‘plab uylar: har birini alohida group qilib qo‘shish (draw call optimallashtirilgan: 3 ta InstancedMesh)
-  const wallGeo = new THREE.BoxGeometry(6, 3.2, 5.5);
-  const roofGeo = new THREE.ConeGeometry(4.8, 1.8, 4);
-  const winGeo = new THREE.PlaneGeometry(1.2, 1.1);
-
-  const wallInst = new THREE.InstancedMesh(wallGeo, mat(0xe8e0cf, 0.88, 0.03), housePositions.length);
-  const roofInst = new THREE.InstancedMesh(roofGeo, mat(0x8a6d52, 0.85, 0.1), housePositions.length);
-  const winInst = new THREE.InstancedMesh(winGeo, emissiveMat(0xffe08a, 0.35), housePositions.length);
-
-  wallInst.castShadow = true; wallInst.receiveShadow = true;
-  roofInst.castShadow = true;
-
-  const dummy = new THREE.Object3D();
+  // Har bir uy zaxira geometriya bilan darhol ko‘rinadi; GLB kelganda almashtiriladi.
   housePositions.forEach(([u, v], i) => {
     const [x, , z] = uvXZ(u, v);
-
-    dummy.position.set(x, 1.6, z);
-    dummy.rotation.set(0, 0, 0);
-    dummy.updateMatrix();
-    wallInst.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(x, 4.1, z);
-    dummy.rotation.set(0, Math.PI / 4, 0);
-    dummy.updateMatrix();
-    roofInst.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(x, 1.9, z + 2.78);
-    dummy.rotation.set(0, 0, 0);
-    dummy.updateMatrix();
-    winInst.setMatrixAt(i, dummy.matrix);
+    const host = new THREE.Group();
+    host.position.set(x, 0, z);
+    const fallback = createHouse(Math.random());
+    host.add(fallback);
+    host.userData.fallback = fallback;
+    scene.add(host);
+    replaceWithWorldModel(host, i % 3 === 0 ? 'houseB' : 'houseA', 7.5 + Math.random() * 2.2,
+      Math.floor(Math.random() * 4) * Math.PI / 2);
   });
-
-  scene.add(wallInst, roofInst, winInst);
 }
+
+
 
 function isNearLandmark(u, v, r) {
   for (const lm of LANDMARKS) {
@@ -745,57 +808,48 @@ function isOnGridRoad(u, v) {
 // DARAXTLAR VA CHIROQLAR
 // =========================================================
 function buildTreesAndLamps() {
-  // Dalalarda va qirg‘oq bo‘yida daraxtlar
   const treePos = [
-    [0.16, 0.22], [0.22, 0.16], [0.30, 0.22], [0.14, 0.30],
-    [0.26, 0.26], [0.65, 0.55], [0.75, 0.58], [0.80, 0.64],
-    [0.68, 0.66], [0.25, 0.84], [0.35, 0.84], [0.50, 0.87],
-    [0.20, 0.72], [0.75, 0.45], [0.82, 0.32], [0.30, 0.30]
+    [0.16,0.22],[0.22,0.16],[0.30,0.22],[0.14,0.30],[0.26,0.26],
+    [0.65,0.55],[0.75,0.58],[0.80,0.64],[0.68,0.66],[0.25,0.84],
+    [0.35,0.84],[0.50,0.87],[0.20,0.72],[0.75,0.45],[0.82,0.32],[0.30,0.30],
+    [0.12,0.48],[0.18,0.82],[0.58,0.78],[0.78,0.78],[0.84,0.48],[0.36,0.18]
   ];
-  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 3.2, 6);
-  const leafGeo = new THREE.ConeGeometry(2.6, 6.5, 7);
-
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, mat(0x6b4423, 0.95, 0), treePos.length);
-  const leafInst = new THREE.InstancedMesh(leafGeo, mat(0x3f7a3f, 0.9, 0.05), treePos.length);
-  trunkInst.castShadow = true; leafInst.castShadow = true;
-
-  const dummy = new THREE.Object3D();
-  treePos.forEach(([u, v], i) => {
-    const [x, , z] = uvXZ(u, v);
-    dummy.position.set(x, 1.6, z);
-    dummy.updateMatrix(); trunkInst.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, 6, z);
-    dummy.updateMatrix(); leafInst.setMatrixAt(i, dummy.matrix);
+  treePos.forEach(([u,v],i) => {
+    const [x,,z] = uvXZ(u,v);
+    const host = new THREE.Group();
+    host.position.set(x,0,z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.42,2.8,7),mat(0x694526,0.95,0));
+    trunk.position.y=1.4;
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(2.2,8,7),mat(0x397a42,0.95,0));
+    crown.position.y=4.0;
+    host.add(trunk,crown);
+    host.userData.fallback = new THREE.Group();
+    host.userData.fallback.add(trunk,crown);
+    scene.add(host);
+    replaceWithWorldModel(host,'tree',7.5 + (i%3)*0.8, i*0.7);
   });
-  scene.add(trunkInst, leafInst);
 
-  // Ko‘cha chiroqlari (emissiv, PointLight yo‘q — performance)
-  const lampUV = [];
-  // Asosiy yo‘l bo‘ylab
-  for (let v = 0.12; v <= 0.86; v += 0.09) {
-    lampUV.push([0.445, v]);
-    lampUV.push([0.485, v]);
-  }
-  // G‘arbiy blok yo‘llari bo‘ylab
-  for (let v = 0.44; v <= 0.78; v += 0.12) {
-    lampUV.push([0.26, v]);
-    lampUV.push([0.38, v]);
-  }
-
-  const poleGeo = new THREE.CylinderGeometry(0.15, 0.2, 7, 6);
-  const bulbGeo = new THREE.SphereGeometry(0.45, 8, 8);
-  const poleInst = new THREE.InstancedMesh(poleGeo, SHARED.lampOff, lampUV.length);
-  const bulbInst = new THREE.InstancedMesh(bulbGeo, SHARED.lampOn, lampUV.length);
-
-  lampUV.forEach(([u, v], i) => {
-    const [x, , z] = uvXZ(u, v);
-    dummy.position.set(x, 3.5, z);
-    dummy.updateMatrix(); poleInst.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, 7.2, z);
-    dummy.updateMatrix(); bulbInst.setMatrixAt(i, dummy.matrix);
+  const lampUV=[];
+  for(let v=0.12;v<=0.86;v+=0.09){lampUV.push([0.445,v],[0.485,v]);}
+  for(let v=0.44;v<=0.78;v+=0.12){lampUV.push([0.26,v],[0.38,v]);}
+  lampUV.forEach(([u,v],i)=>{
+    const [x,,z]=uvXZ(u,v);
+    const host=new THREE.Group();
+    host.position.set(x,0,z);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,6.5,8),mat(0x414a53,0.55,0.65));
+    pole.position.y=3.25;
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.13,0.13),mat(0x414a53,0.55,0.65));
+    arm.position.set(0.75,6.3,0);
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.32,10,8),emissiveMat(0xffdf9a,1.2));
+    bulb.position.set(1.55,6.15,0);
+    const fallback=new THREE.Group(); fallback.add(pole,arm,bulb);
+    host.add(fallback); host.userData.fallback=fallback; scene.add(host);
+    replaceWithWorldModel(host,'streetLamp',7.2,Math.PI/2);
   });
-  scene.add(poleInst, bulbInst);
 }
+
+// =========================================================
+// AVTOSALONLAR
 
 // =========================================================
 // AVTOSALONLAR (oynali, ichida mashinalar)
@@ -907,48 +961,39 @@ function buildFuelStations() {
 function createFuelStation(u, v, type, label) {
   const [x, , z] = uvXZ(u, v);
   const g = new THREE.Group();
-  const colors = { petrol: 0xd32f2f, methane: 0x2e7d32, electric: 0x1565c0 };
+  const colors = { petrol:0xd32f2f, methane:0x2e7d32, electric:0x1565c0 };
   const c = colors[type] || 0x888888;
 
-  const canopyTop = new THREE.Mesh(new THREE.BoxGeometry(14, 0.4, 10), mat(0x222226, 0.6, 0.4));
-  canopyTop.position.y = 5.2; canopyTop.castShadow = true; g.add(canopyTop);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.28, 10.2), emissiveMat(c, 1.0));
-  stripe.position.y = 5.0; g.add(stripe);
-
-  const pilGeo = new THREE.CylinderGeometry(0.3, 0.3, 5, 6);
-  for (const sx of [-6, 6]) for (const sz of [-4, 4]) {
-    const p = new THREE.Mesh(pilGeo, SHARED.lampOff);
-    p.position.set(sx, 2.5, sz); p.castShadow = true; g.add(p);
+  const forecourt = new THREE.Mesh(new THREE.PlaneGeometry(24,20),mat(0x55585c,0.95,0.02));
+  forecourt.rotation.x=-Math.PI/2; forecourt.position.y=0.045; g.add(forecourt);
+  const canopyTop=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,11),mat(0x25282d,0.55,0.35));
+  canopyTop.position.y=5.4; canopyTop.castShadow=true; g.add(canopyTop);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(15.2,0.25,11.2),emissiveMat(c,0.8));
+  stripe.position.y=5.1; g.add(stripe);
+  const pillarGeo=new THREE.CylinderGeometry(0.25,0.3,5.1,8);
+  for(const sx of [-6.4,6.4]) for(const sz of [-4.5,4.5]){
+    const pillar=new THREE.Mesh(pillarGeo,mat(0xd5d9df,0.5,0.35));
+    pillar.position.set(sx,2.55,sz); pillar.castShadow=true; g.add(pillar);
   }
-
-  const pumpGeo = new THREE.BoxGeometry(1.2, 2.5, 0.85);
-  const screenGeo = new THREE.PlaneGeometry(0.9, 0.6);
-  const screenMat = emissiveMat(c, 1.2);
-  for (const px of [-4, 4]) {
-    const p = new THREE.Mesh(pumpGeo, mat(0xeeeeee, 0.5, 0.2));
-    p.position.set(px, 1.25, 0); p.castShadow = true; g.add(p);
-    const s1 = new THREE.Mesh(screenGeo, screenMat);
-    s1.position.set(px, 1.85, 0.43); g.add(s1);
-    const s2 = s1.clone(); s2.position.z = -0.43; s2.rotation.y = Math.PI; g.add(s2);
+  for(const px of [-4.2,0,4.2]){
+    const host=new THREE.Group(); host.position.set(px,0,0);
+    const fallback=new THREE.Group();
+    const pump=new THREE.Mesh(new THREE.BoxGeometry(0.9,2.1,0.75),mat(0xe9edf2,0.45,0.15));
+    pump.position.y=1.05;
+    const screen=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.42),emissiveMat(c,1.1));
+    screen.position.set(0,1.55,0.39);
+    fallback.add(pump,screen);
+    host.add(fallback); host.userData.fallback=fallback; g.add(host);
+    replaceWithWorldModel(host,'gasPump',2.35,Math.PI);
   }
-
-  const sign = makeTextSprite(label, { fontSize: 64, color: '#fff', bgColor: 'rgba(0,0,0,0.55)' });
-  sign.position.set(0, 6.8, 0);
-  sign.scale.set(9, 1.6, 1);
-  g.add(sign);
-
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), mat(0x56565a, 0.85, 0.05));
-  pad.rotation.x = -Math.PI / 2; pad.position.y = 0.07; g.add(pad);
-
-  g.position.set(x, 0, z);
-  scene.add(g);
-
-  fuelStations.push({
-    group: g, position: new THREE.Vector3(x, 0, z),
-    type, label, radius: 15, open: true
-  });
+  const sign=makeTextSprite(label,{fontSize:64,color:'#fff',bgColor:'rgba(0,0,0,0.65)'});
+  sign.position.set(0,7.1,0); sign.scale.set(9,1.6,1); g.add(sign);
+  g.position.set(x,0,z); scene.add(g);
+  fuelStations.push({group:g,position:new THREE.Vector3(x,0,z),type,label,radius:17,open:true});
 }
+
+// =========================================================
+// DENGIZDAGI KEMALAR
 
 // =========================================================
 // DENGIZDAGI KEMALAR (qizil chiziqdan tashqarida)
@@ -1004,6 +1049,117 @@ function createBoat(color) {
 // =========================================================
 // QOR BOLALARI
 // =========================================================
+function buildClouds() {
+  const cloudMat = new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1,transparent:true,opacity:0.88});
+  for(let i=0;i<22;i++){
+    const g=new THREE.Group();
+    const baseX=(Math.random()-0.5)*900, baseZ=(Math.random()-0.5)*900;
+    const count=4+Math.floor(Math.random()*4);
+    for(let j=0;j<count;j++){
+      const puff=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*4,10,8),cloudMat);
+      puff.position.set((Math.random()-0.5)*17,Math.random()*3,(Math.random()-0.5)*10);
+      puff.scale.y=0.48;
+      g.add(puff);
+    }
+    g.position.set(baseX,58+Math.random()*32,baseZ);
+    g.userData={speed:1.0+Math.random()*2.2,originX:baseX};
+    scene.add(g); clouds.push(g);
+  }
+}
+
+function updateClouds(dt,time) {
+  for(const cloud of clouds){
+    cloud.position.x += cloud.userData.speed*dt;
+    if(cloud.position.x-cloud.userData.originX>260) cloud.position.x=cloud.userData.originX-260;
+    cloud.position.z += Math.sin(time*0.05+cloud.userData.originX)*0.015;
+  }
+}
+
+function buildPedestrians() {
+  const places=[[0.28,0.48],[0.36,0.54],[0.40,0.70],[0.52,0.34],[0.59,0.39],[0.24,0.68],[0.66,0.22],[0.72,0.57]];
+  places.forEach(([u,v],i)=>{
+    const [x,,z]=uvXZ(u,v);
+    const host=new THREE.Group(); host.position.set(x,0,z); host.rotation.y=(i%4)*Math.PI/2;
+    const fallback=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.25,0.75,4,8),mat([0x315b9b,0x9a4c36,0x356d4b,0x454b59][i%4],0.8,0));
+    body.position.y=0.82;
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.19,10,8),SHARED.skin); head.position.y=1.48;
+    fallback.add(body,head); host.add(fallback); host.userData.fallback=fallback; scene.add(host);
+    loadWorldGLB('pedestrian').then(gltf=>{
+      if(!host.parent)return;
+      const model=gltf.scene.clone(true);
+      model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+      model.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(model), size=box.getSize(new THREE.Vector3());
+      const scale=1.8/Math.max(size.y,0.01);
+      model.scale.setScalar(scale);
+      model.position.set(-(box.min.x+box.max.x)*0.5*scale,-box.min.y*scale,-(box.min.z+box.max.z)*0.5*scale);
+      host.add(model); host.remove(fallback); host.userData.fallback=null;
+      if(gltf.animations && gltf.animations.length){
+        const mixer=new THREE.AnimationMixer(model);
+        mixer.clipAction(gltf.animations[0]).play();
+        characterMixers.push(mixer);
+      }
+    }).catch(()=>{});
+  });
+}
+
+function updateCharacterMixers(dt) {
+  for(const mixer of characterMixers) mixer.update(dt);
+}
+
+function buildTrafficSignals() {
+  const positions=[[0.455,0.42],[0.45,0.58],[0.485,0.25],[0.32,0.58],[0.58,0.32]];
+  positions.forEach(([u,v],i)=>{
+    const [x,,z]=uvXZ(u,v);
+    const host=new THREE.Group(); host.position.set(x,0,z); host.rotation.y=(i%2)*Math.PI;
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.2,5.2,8),mat(0x343a40,0.55,0.65));
+    pole.position.y=2.6;
+    const box=new THREE.Mesh(new THREE.BoxGeometry(0.65,1.75,0.48),mat(0x171b20,0.45,0.5));
+    box.position.set(0,5.0,0.18);
+    const fallback=new THREE.Group(); fallback.add(pole,box);
+    host.add(fallback); host.userData.fallback=fallback; scene.add(host);
+    replaceWithWorldModel(host,'trafficLight',5.8,Math.PI);
+    const lamps=[];
+    [0xff2020,0xffc928,0x28e66b].forEach((color,j)=>{
+      const material=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.15,roughness:0.3});
+      const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),material);
+      lamp.position.set(0,5.55-j*0.52,0.47);
+      host.add(lamp); lamps.push(lamp);
+    });
+    trafficSignals.push({lamps,offset:i*2.3});
+  });
+}
+
+function updateTrafficSignals(time) {
+  for(const signal of trafficSignals){
+    const t=(time+signal.offset)%12;
+    const active=t<5?0:t<6.5?1:2;
+    signal.lamps.forEach((lamp,i)=>lamp.material.emissiveIntensity=i===active?2.4:0.08);
+  }
+}
+
+function buildRoadSigns() {
+  const signs=[
+    [0.465,0.34,'40'],[0.45,0.69,'STOP'],[0.27,0.49,'P'],
+    [0.38,0.65,'50'],[0.55,0.24,'STOP'],[0.62,0.40,'40'],
+    [0.24,0.74,'P'],[0.60,0.43,'50']
+  ];
+  signs.forEach(([u,v,label],i)=>{
+    const [x,,z]=uvXZ(u,v);
+    const host=new THREE.Group(); host.position.set(x,0,z); host.rotation.y=(i%2)*Math.PI/2;
+    const fallback=new THREE.Group();
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,2.8,8),mat(0x747d86,0.6,0.65));
+    pole.position.y=1.4;
+    const board=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.75,0.12),mat(label==='STOP'?0xc62828:0xf4f4ed,0.55,0.1));
+    board.position.set(0,2.45,0);
+    fallback.add(pole,board); host.add(fallback); host.userData.fallback=fallback; scene.add(host);
+    replaceWithWorldModel(host,'roadSign',3.25,(i%4)*Math.PI/2);
+    const textSprite=makeTextSprite(label,{fontSize:58,color:label==='STOP'?'#ffffff':'#20252b',bgColor:'rgba(0,0,0,0)'});
+    textSprite.position.set(0,2.5,0.18); textSprite.scale.set(0.85,0.45,1); host.add(textSprite);
+  });
+}
+
 function buildSnowKids() {
   const positions = [
     [0.55, 0.58], [0.25, 0.58], [0.58, 0.35], [0.22, 0.72]
@@ -1106,6 +1262,9 @@ async function createGLBVehicle(def, targetLength = 4.3) {
       -bounds.min.y * scale,
       -(bounds.min.z + bounds.max.z) * 0.5 * scale
     );
+    // Avvalgi model old tomoni noto‘g‘ri qaragan edi. GLB ichidagi burilish
+    // root harakat yo‘nalishi bilan bir xil bo‘lishi uchun 180° tuzatildi.
+    model.rotation.y = Math.PI;
     model.userData.isExternalGLB = true;
     return model;
   } catch (error) {
@@ -1422,6 +1581,9 @@ function animate() {
   updateCarMovement(dt);
   updatePlayerMovement(dt, time);
   updateSnowKids(dt, time);
+  updateClouds(dt, time);
+  updateTrafficSignals(time);
+  updateCharacterMixers(dt);
   updateFireworks(dt);
   updateNearest();
   updateCamera(dt);
