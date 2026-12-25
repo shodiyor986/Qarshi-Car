@@ -99,10 +99,9 @@ const glbCache = new Map();
 function loadGLB(url) {
   if (!url) return Promise.resolve(null);
   if (!glbCache.has(url)) {
-    glbCache.set(url, gltfLoader.loadAsync(url).catch(err => {
-      console.warn('GLB yuklanmadi:', url, err);
-      return null;
-    }));
+    const load=gltfLoader.loadAsync(url).catch(err=>{console.warn('GLB yuklanmadi:',url,err);return null;});
+    const timeout=new Promise(resolve=>setTimeout(()=>{console.warn('GLB kechikdi, zaxira model ishlatiladi:',url);resolve(null);},7000));
+    glbCache.set(url,Promise.race([load,timeout]));
   }
   return glbCache.get(url);
 }
@@ -1893,6 +1892,47 @@ function updateNPCs(dt) {
     const rx = -fz, rz = fx;
     c.mesh.position.set(tmpPos.x + rx * c.lane, 0, tmpPos.z + rz * c.lane);
     c.mesh.rotation.y = Math.atan2(fx, fz);
+  }
+}
+
+function buildBicycles() {
+  bicycles=[];
+  const usable=roadRuns.filter(r=>r.length>100);
+  if(!usable.length)return;
+  const frameMat=new THREE.MeshStandardMaterial({color:0xd43b2f,metalness:.45,roughness:.45});
+  const tireMat=new THREE.MeshStandardMaterial({color:0x17191d,roughness:.9});
+  const riderMat=new THREE.MeshStandardMaterial({color:0x2772ad,roughness:.85});
+  const skinMat=new THREE.MeshStandardMaterial({color:0xe6b58e,roughness:.9});
+  const near=nearbyRoadRuns(100,1100),pool=near.length?near:usable.map(run=>({run,dist:run.length*.5}));
+  for(let i=0;i<18;i++){
+    const bike=new THREE.Group();
+    for(const z of [-.72,.72]){
+      const wheel=new THREE.Mesh(new THREE.TorusGeometry(.38,.055,6,14),tireMat);
+      wheel.rotation.y=Math.PI/2;wheel.position.set(0,.42,z);bike.add(wheel);
+    }
+    const rod=(a,b)=>{const d=new THREE.Vector3().subVectors(b,a),m=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,d.length(),6),frameMat);
+      m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());bike.add(m);};
+    const rear=new THREE.Vector3(0,.42,-.72),front=new THREE.Vector3(0,.42,.72),crank=new THREE.Vector3(0,.43,0),
+      seat=new THREE.Vector3(0,.9,-.25),handle=new THREE.Vector3(0,.92,.57);
+    rod(rear,crank);rod(crank,front);rod(rear,seat);rod(seat,handle);rod(handle,front);
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(.34,.48,.25),riderMat);torso.position.set(0,1.35,-.04);bike.add(torso);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.15,8,7),skinMat);head.position.set(0,1.72,.08);bike.add(head);
+    scene.add(bike);
+    const pick=pool[i%pool.length],run=pick.run,dir=i%2?1:-1;
+    bicycles.push({run,dist:clamp(pick.dist+(i-9)*18,0,run.length),dir,speed:3.2+hashRand(i*7.3+1.2)*2.1,
+      lane:dir*(run.width/2+1.2),mesh:bike});
+  }
+}
+function updateBicycles(dt) {
+  for(const b of bicycles){
+    b.dist+=b.dir*b.speed*dt;
+    if(b.dist>=b.run.length){b.dist=b.run.length;b.dir=-1;}
+    if(b.dist<=0){b.dist=0;b.dir=1;}
+    sampleRun(b.run,b.dist,tmpPos,tmpDir);
+    const fx=tmpDir.x*b.dir,fz=tmpDir.z*b.dir;
+    const rx=-fz,rz=fx;
+    b.mesh.position.set(tmpPos.x+rx*b.lane,0,tmpPos.z+rz*b.lane);
+    b.mesh.rotation.y=Math.atan2(fx,fz);
   }
 }
 
