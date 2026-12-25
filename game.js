@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* =========================================================
    QARSHI CAR — HILOL XARITASI 3D OLAM
@@ -41,6 +42,18 @@ const _v3 = new THREE.Vector3();
 
 let SHARED = {};
 
+// GLB/GLTF assets — Mint CC0 models (textures embedded in each GLB).
+// Damas uses a realistic minivan, Matiz/Leaf use a compact hatchback,
+// and sedan-class vehicles use a realistic four-door sedan.
+const gltfLoader = new GLTFLoader();
+const MODEL_URLS = {
+  van: 'https://cdn.mint.gg/owned-artifacts/beac1d17f8d07ceb874b8255778b36dfd1faed303fea0b430b7b2ac3fbebce0c',
+  hatch: 'https://cdn.mint.gg/owned-artifacts/dad48eff30179579d60783af77430167b8331effeb817a29acf9330d67e6f2c1',
+  sedan: 'https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922'
+};
+const gltfCache = new Map();
+const gltfFailed = new Set();
+
 // ---------- MAP COORDINATE SYSTEM ----------
 // Image normalized (u,v) in [0..1] -> world (x,z)
 const WORLD = 900;
@@ -74,17 +87,17 @@ const LANDMARKS = [
 
 // ---------- VEHICLES ----------
 const VEHICLES = [
-  { id:'damas_petrol',   name:'Damas (Benzin)',    price:0,      max:105, acc:18, color:0xe8e8e8, fuel:'petrol',   salon:'national', type:'hatch' },
-  { id:'matiz_petrol',   name:'Matiz (Benzin)',    price:18000,  max:125, acc:22, color:0x40a4db, fuel:'petrol',   salon:'national', type:'hatch' },
-  { id:'nexia_petrol',   name:'Nexia 3 (Benzin)',  price:42000,  max:155, acc:26, color:0x263f70, fuel:'petrol',   salon:'national', type:'sedan' },
-  { id:'lacetti_petrol', name:'Lacetti (Benzin)',  price:65000,  max:165, acc:28, color:0x25282d, fuel:'petrol',   salon:'national', type:'sedan' },
-  { id:'damas_methane',  name:'Damas (Metan)',     price:0,      max:95,  acc:16, color:0xc0c0c0, fuel:'methane',  salon:'national', type:'hatch' },
-  { id:'matiz_methane',  name:'Matiz (Metan)',     price:13000,  max:115, acc:20, color:0x40a4db, fuel:'methane',  salon:'national', type:'hatch' },
-  { id:'nexia_methane',  name:'Nexia 3 (Metan)',   price:37000,  max:145, acc:24, color:0x263f70, fuel:'methane',  salon:'national', type:'sedan' },
-  { id:'leaf',           name:'Nissan Leaf (Elektr)', price:120000, max:150, acc:28, color:0x2e8b57, fuel:'electric', salon:'electric', type:'hatch' },
-  { id:'prius',          name:'Toyota Prius (Gibrid)',price:95000,  max:160, acc:26, color:0xb0b0b0, fuel:'hybrid',   salon:'electric', type:'sedan' },
-  { id:'byd_seal',       name:'BYD Seal (Elektr)',   price:220000, max:180, acc:35, color:0x1a1a2e, fuel:'electric', salon:'electric', type:'sedan' },
-  { id:'tesla_model3',   name:'Tesla Model 3 (Elektr)',price:250000,max:200, acc:40, color:0xffffff, fuel:'electric', salon:'electric', type:'sedan' }
+  { id:'damas_petrol',   name:'Damas (Benzin)',    price:0,      max:105, acc:18, color:0xe8e8e8, fuel:'petrol',   salon:'national', type:'hatch', modelKey:'van' },
+  { id:'matiz_petrol',   name:'Matiz (Benzin)',    price:18000,  max:125, acc:22, color:0x40a4db, fuel:'petrol',   salon:'national', type:'hatch', modelKey:'hatch' },
+  { id:'nexia_petrol',   name:'Nexia 3 (Benzin)',  price:42000,  max:155, acc:26, color:0x263f70, fuel:'petrol',   salon:'national', type:'sedan', modelKey:'sedan' },
+  { id:'lacetti_petrol', name:'Lacetti (Benzin)',  price:65000,  max:165, acc:28, color:0x25282d, fuel:'petrol',   salon:'national', type:'sedan', modelKey:'sedan' },
+  { id:'damas_methane',  name:'Damas (Metan)',     price:0,      max:95,  acc:16, color:0xc0c0c0, fuel:'methane',  salon:'national', type:'hatch', modelKey:'van' },
+  { id:'matiz_methane',  name:'Matiz (Metan)',     price:13000,  max:115, acc:20, color:0x40a4db, fuel:'methane',  salon:'national', type:'hatch', modelKey:'hatch' },
+  { id:'nexia_methane',  name:'Nexia 3 (Metan)',   price:37000,  max:145, acc:24, color:0x263f70, fuel:'methane',  salon:'national', type:'sedan', modelKey:'sedan' },
+  { id:'leaf',           name:'Nissan Leaf (Elektr)', price:120000, max:150, acc:28, color:0x2e8b57, fuel:'electric', salon:'electric', type:'hatch', modelKey:'hatch' },
+  { id:'prius',          name:'Toyota Prius (Gibrid)',price:95000,  max:160, acc:26, color:0xb0b0b0, fuel:'hybrid',   salon:'electric', type:'sedan', modelKey:'sedan' },
+  { id:'byd_seal',       name:'BYD Seal (Elektr)',   price:220000, max:180, acc:35, color:0x1a1a2e, fuel:'electric', salon:'electric', type:'sedan', modelKey:'sedan' },
+  { id:'tesla_model3',   name:'Tesla Model 3 (Elektr)',price:250000,max:200, acc:40, color:0xffffff, fuel:'electric', salon:'electric', type:'sedan', modelKey:'sedan' }
 ];
 const START_VEHICLE = VEHICLES[0];
 
@@ -846,11 +859,11 @@ function createSalon(position, type, name) {
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.15;
   g.add(floor);
 
-  const c1 = buildDisplayCar(type === 'national' ? 0xe8e8e8 : 0x2e8b57);
+  const c1 = buildDisplayCar(type === 'national' ? 0xe8e8e8 : 0x2e8b57, type === 'national' ? 'van' : 'sedan');
   c1.position.set(-6, 0.25, 2.5); c1.rotation.y = 0.4;
   g.add(c1);
 
-  const c2 = buildDisplayCar(type === 'national' ? 0x263f70 : 0xffffff);
+  const c2 = buildDisplayCar(type === 'national' ? 0x263f70 : 0xffffff, type === 'national' ? 'hatch' : 'sedan');
   c2.position.set(6, 0.25, 2.5); c2.rotation.y = -0.4;
   g.add(c2);
 
@@ -860,22 +873,21 @@ function createSalon(position, type, name) {
   salons.push({ group: g, position: position.clone(), type, name, radius: 27 });
 }
 
-function buildDisplayCar(color) {
+function buildDisplayCar(color, modelKey = 'sedan') {
   const g = new THREE.Group();
-  const paint = carPaint(color);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 3.8), paint);
-  body.position.y = 0.6; body.castShadow = true; g.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.8), paint);
-  cabin.position.set(0, 1.1, -0.2); cabin.castShadow = true; g.add(cabin);
-  const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.4, 1.6), SHARED.glass);
-  win.position.set(0, 1.15, -0.2); g.add(win);
-  const wGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const w = new THREE.Mesh(wGeo, SHARED.tire);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(sx * 0.85, 0.3, sz * 1.3);
-    g.add(w);
-  }
+  const fallbackDef = {
+    name: 'Salon avtomobili', color, type: modelKey === 'hatch' ? 'hatch' : 'sedan',
+    modelKey, max: 120, acc: 20, fuel: 'petrol'
+  };
+  const fallback = createDetailedVehicle(fallbackDef);
+  g.add(fallback);
+  const length = modelKey === 'van' ? 4.3 : modelKey === 'hatch' ? 3.75 : 4.2;
+  createGLBVehicle(fallbackDef, length).then(model => {
+    if (!model) return;
+    g.remove(fallback);
+    disposeFallback(fallback);
+    g.add(model);
+  });
   return g;
 }
 
@@ -1044,16 +1056,86 @@ function createKid(index) {
 // =========================================================
 // MASHINA MODELI
 // =========================================================
-function buildCar(def) {
-  if (carGroup) {
-    scene.remove(carGroup);
-    carGroup.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material && !Object.values(SHARED).includes(o.material)) o.material.dispose();
-    });
+function getGLTFSource(modelKey) {
+  const url = MODEL_URLS[modelKey] || MODEL_URLS.sedan;
+  if (!gltfCache.has(url)) {
+    const promise = gltfLoader.loadAsync(url)
+      .then(gltf => gltf.scene)
+      .catch(error => {
+        gltfCache.delete(url);
+        gltfFailed.add(url);
+        throw error;
+      });
+    gltfCache.set(url, promise);
   }
+  return gltfCache.get(url);
+}
 
-  carGroup = createDetailedVehicle(def);
+async function createGLBVehicle(def, targetLength = 4.3) {
+  const modelKey = def.modelKey || (def.type === 'hatch' ? 'hatch' : 'sedan');
+  try {
+    const source = await getGLTFSource(modelKey);
+    const model = source.clone(true);
+
+    model.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      // GLB textures/materials are preserved. Only untextured materials are recolored.
+      const recolor = material => {
+        const copy = material.clone();
+        if (!copy.map) copy.color.setHex(def.color);
+        copy.envMapIntensity = 1.15;
+        return copy;
+      };
+      obj.material = Array.isArray(obj.material)
+        ? obj.material.map(recolor)
+        : recolor(obj.material);
+    });
+
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    if (!Number.isFinite(size.z) || size.z < 0.01) throw new Error('GLB o‘lchami noto‘g‘ri');
+
+    // Mint modellari Z bo‘ylab uzun, Y bo‘ylab baland. Barcha o‘qlar bir xil masshtablanadi.
+    const scale = targetLength / size.z;
+    model.scale.setScalar(scale);
+    model.position.set(
+      -(bounds.min.x + bounds.max.x) * 0.5 * scale,
+      -bounds.min.y * scale,
+      -(bounds.min.z + bounds.max.z) * 0.5 * scale
+    );
+    model.userData.isExternalGLB = true;
+    return model;
+  } catch (error) {
+    console.warn('GLB yuklanmadi:', modelKey, error);
+    if (!gltfFailed.has(MODEL_URLS[modelKey])) {
+      toast('3D model yuklanmadi — vaqtinchalik model ishlatilmoqda', true);
+    }
+    return null;
+  }
+}
+
+function disposeFallback(group) {
+  group.traverse(obj => {
+    if (!obj.isMesh) return;
+    if (obj.geometry) obj.geometry.dispose();
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const material of materials) {
+      if (material && !Object.values(SHARED).includes(material)) material.dispose();
+    }
+  });
+}
+
+function buildCar(def) {
+  if (carGroup) scene.remove(carGroup);
+
+  const root = new THREE.Group();
+  root.name = 'player-car-root';
+  const fallback = createDetailedVehicle(def);
+  root.add(fallback);
+  carGroup = root;
   scene.add(carGroup);
 
   vehicle.def = def;
@@ -1062,6 +1144,15 @@ function buildCar(def) {
   vehicle.fuelType = def.fuel;
   vehicle.fuel = 100;
   vehicle.speed = 0;
+
+  const targetLength = def.modelKey === 'van' ? 4.45 : def.modelKey === 'hatch' ? 3.85 : 4.35;
+  createGLBVehicle(def, targetLength).then(model => {
+    if (!model || carGroup !== root) return;
+    root.remove(fallback);
+    disposeFallback(fallback);
+    root.add(model);
+    toast(def.name + ' 3D modeli yuklandi');
+  });
 }
 
 function createDetailedVehicle(def) {
@@ -1387,58 +1478,62 @@ function updateBoats(dt, time) {
 function updateCarMovement(dt) {
   if (!inCar) return;
 
+  const forward = keys['KeyW'] || keys['ArrowUp'];
+  const reverse = keys['KeyS'] || keys['ArrowDown'];
+
   if (vehicle.fuel <= 0) {
-    vehicle.speed = Math.max(0, vehicle.speed - 10 * dt);
-  } else {
-    if (keys['KeyW'] || keys['ArrowUp']) {
-      vehicle.speed = Math.min(vehicle.maxSpeed, vehicle.speed + vehicle.accel * dt);
-    } else if (keys['KeyS'] || keys['ArrowDown']) {
-      vehicle.speed = Math.max(0, vehicle.speed - vehicle.accel * 1.6 * dt);
+    vehicle.speed = THREE.MathUtils.damp(vehicle.speed, 0, 10, dt);
+  } else if (forward) {
+    vehicle.speed = Math.min(vehicle.maxSpeed, vehicle.speed + vehicle.accel * dt);
+  } else if (reverse) {
+    if (vehicle.speed > 0) {
+      vehicle.speed = Math.max(0, vehicle.speed - vehicle.accel * 2.0 * dt);
     } else {
-      vehicle.speed = Math.max(0, vehicle.speed - 6 * dt);
+      vehicle.speed = Math.max(-18, vehicle.speed - vehicle.accel * 0.65 * dt);
     }
+  } else {
+    vehicle.speed = THREE.MathUtils.damp(vehicle.speed, 0, 3.5, dt);
   }
 
   let steer = 0;
   if (keys['KeyA'] || keys['ArrowLeft']) steer = 1;
   if (keys['KeyD'] || keys['ArrowRight']) steer = -1;
 
-  if (Math.abs(vehicle.speed) > 1) {
-    const turnRate = 1.6 * Math.min(1, vehicle.speed / 40);
-    carGroup.rotation.y += steer * turnRate * dt;
+  const speedAbs = Math.abs(vehicle.speed);
+  if (speedAbs > 1) {
+    const turnRate = 1.6 * Math.min(1, speedAbs / 40);
+    carGroup.rotation.y += steer * turnRate * Math.sign(vehicle.speed) * dt;
   }
 
-  if (vehicle.speed > 0) {
+  if (speedAbs > 0.05) {
     _v1.set(0, 0, -1).applyQuaternion(carGroup.quaternion);
     const nextX = carGroup.position.x + _v1.x * vehicle.speed * dt;
     const nextZ = carGroup.position.z + _v1.z * vehicle.speed * dt;
 
-    // Dengizga (qizil chiziqdan tashqariga) chiqib ketmaslik
     if (isInsideIsland(nextX, nextZ, 0.94)) {
       carGroup.position.x = nextX;
       carGroup.position.z = nextZ;
     } else {
-      vehicle.speed *= 0.3;
-      toast('🌊 Dengiz! Orqaga qayting', true);
+      vehicle.speed = 0;
+      toast('🌊 Dengiz! Quruqlik chegarasidan chiqmang', true);
     }
 
     if (vehicle.fuel > 0) {
       const rate = vehicle.fuelType === 'electric' ? 0.25 : 0.45;
-      vehicle.fuel = Math.max(0, vehicle.fuel - rate * dt);
+      vehicle.fuel = Math.max(0, vehicle.fuel - rate * dt * (speedAbs / 35));
     }
   }
 
   carGroup.position.y = 0;
-
-  const targetTilt = steer * 0.03 * Math.min(1, vehicle.speed / 60);
+  const targetTilt = steer * 0.03 * Math.min(1, speedAbs / 60) * (vehicle.speed < 0 ? -1 : 1);
   carGroup.rotation.z = THREE.MathUtils.lerp(carGroup.rotation.z, targetTilt, dt * 5);
 
-  // Tezlik o‘lchagich
   const speedo = document.getElementById('speedo');
-  speedo.classList.toggle('show', vehicle.speed > 3);
-  if (vehicle.speed > 3) {
-    document.getElementById('speedoNum').textContent = Math.round(vehicle.speed);
-    const pct = Math.min(1, vehicle.speed / vehicle.maxSpeed);
+  speedo.classList.toggle('show', speedAbs > 3);
+  if (speedAbs > 3) {
+    document.getElementById('speedoNum').textContent =
+      (vehicle.speed < 0 ? 'R ' : '') + Math.round(speedAbs);
+    const pct = Math.min(1, speedAbs / vehicle.maxSpeed);
     const arc = document.getElementById('speedoArc');
     arc.style.strokeDashoffset = (301.6 * (1 - pct)).toFixed(1);
     arc.style.stroke = pct > 0.85 ? '#ff5252' : pct > 0.6 ? '#ffb74d' : '#ffd54f';
