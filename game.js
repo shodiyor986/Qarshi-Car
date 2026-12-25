@@ -207,7 +207,7 @@ function addRoad(points,width,type){
  if(points.length<2)return;
  const material=type==='motorway'||type==='trunk'?mat(0x383d42):asphalt;
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1||len>12000)continue;
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const count=Math.max(1,Math.floor(len/9));for(let m=0;m<count;m++){const t=(m+.5)/count,mark=new THREE.Mesh(new THREE.BoxGeometry(.18,.045,3.8),mat(0xe7dfc5));mark.position.set(a.x+dx*t,.105,a.z+dz*t);mark.rotation.y=Math.atan2(dx,dz);scene.add(mark)}}}
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.22,len),material);mesh.position.set((a.x+b.x)/2,.17,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;mesh.renderOrder=2;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const count=Math.max(1,Math.floor(len/9));for(let m=0;m<count;m++){const t=(m+.5)/count,mark=new THREE.Mesh(new THREE.BoxGeometry(.2,.05,3.8),mat(0xf4edda));mark.position.set(a.x+dx*t,.31,a.z+dz*t);mark.rotation.y=Math.atan2(dx,dz);mark.renderOrder=3;scene.add(mark)}}}
 }
 function addBuilding(coords,tags){
  if(coords.length<4)return;let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
