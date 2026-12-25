@@ -81,3 +81,33 @@ button{font:inherit}
   #prompt{bottom:70px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+
+/* Qarshi Car: compatibility and expanded-world mobile controls */
+#hud .money{margin-top:7px;color:var(--gold);font-size:18px;font-weight:950;letter-spacing:.02em}
+#speedo{display:flex;align-items:center;justify-content:center;width:132px;height:132px;padding:18px;border:5px solid #ffffff24;border-radius:50%;background:radial-gradient(circle at 50% 45%,rgba(28,43,58,.94),rgba(5,10,17,.9));color:#fff;font-size:19px;font-weight:950;text-align:center;font-variant-numeric:tabular-nums}
+#speedo.show{opacity:1}
+#minimapBox{overflow:hidden}
+#minimap{object-fit:fill}
+#hint{position:fixed;z-index:30;bottom:112px;left:50%;max-width:90vw;padding:11px 18px;border:1px solid var(--line);border-radius:30px;background:var(--panel-strong);color:var(--text);font-size:12px;font-weight:850;text-align:center;transform:translateX(-50%);pointer-events:none}
+.mobile-controls{display:none}
+@media(max-width:700px){
+  .mobile-controls{position:fixed;z-index:45;right:10px;bottom:12px;left:10px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;pointer-events:none}
+  .mobile-steer,.mobile-drive,.mobile-actions{display:flex;align-items:flex-end;gap:7px;pointer-events:auto}
+  .mobile-steer{margin-bottom:10px}
+  .mobile-drive{flex-direction:column-reverse}
+  .mobile-actions{position:absolute;right:50%;bottom:0;gap:5px;transform:translateX(50%)}
+  .mobile-control{display:grid;min-width:54px;min-height:54px;padding:8px;place-items:center;border:1px solid #ffffff35;border-radius:16px;background:rgba(8,17,28,.78);backdrop-filter:blur(12px);color:#fff;font-size:15px;font-weight:950;box-shadow:0 6px 18px #0007;touch-action:none;user-select:none}
+  .mobile-control.active{background:rgba(39,111,151,.95);border-color:#7ad9ff;transform:scale(.96)}
+  .mobile-control.gas{background:rgba(24,113,72,.88);min-width:64px;min-height:64px}
+  .mobile-control.brake{background:rgba(139,48,48,.88);min-width:58px;min-height:54px;font-size:11px}
+  .mobile-control.action{min-width:48px;min-height:42px;padding:5px;border-radius:12px;font-size:9px}
+  #speedo{right:10px;bottom:94px;width:82px;height:82px;padding:8px;border-width:3px;font-size:14px}
+  #hint{bottom:174px;font-size:10px}
+}
+@media(max-width:390px){
+  .mobile-controls{right:6px;left:6px;gap:4px}
+  .mobile-control{min-width:46px;min-height:48px;border-radius:13px}
+  .mobile-control.gas{min-width:56px;min-height:58px}
+  .mobile-control.action{min-width:42px;font-size:8px}
+}
