@@ -139,7 +139,7 @@ function createHolidayDecor(origin){
 function createTrafficLights(){
  const o=toXZ(38.861,65.79);
  // Svetoforlar har bir yirik chorrahada. Signal fazalari har bir chorrahada bir xil.
- for(let ix=-6;ix<=6;ix++)for(let iz=-6;iz<=6;iz++){
+ for(let ix=-6;ix<=6;ix+=2)for(let iz=-6;iz<=6;iz+=2){
   const center={x:o.x+ix*180,z:o.z+iz*180};
   const phase=((ix+iz+24)*3.7)%42;
   const bulbs=[];
@@ -153,8 +153,7 @@ function createTrafficLights(){
     lamp.position.set(0,5.78-i*.7,.36);pole.add(lamp);lamps.push(lamp);
    });
    pole.position.set(center.x+dx,0,center.z+dz);
-   pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);
-   if(dx===-11&&dz===-11)bulbs.push(...lamps);
+   pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);bulbs.push(lamps);
   }
   signals.push({bulbs,position:new THREE.Vector3(center.x,0,center.z),phase,isRed:false});
  }
@@ -169,7 +168,7 @@ function createAvatar(){
 function createPeople(){
  const o=toXZ(38.861,65.79);
  for(let i=0;i<28;i++){const p=new THREE.Group(),skin=mat(0xc58c68),cloth=mat([0x284e72,0x6b473c,0x4b6c45,0x777078][i%4]);const body=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.62,3,7),cloth);body.position.y=1.05;p.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.2,10,8),skin);head.position.y=1.65;p.add(head);p.position.set(o.x+(Math.random()-.5)*900,0,o.z+(Math.random()-.5)*900);p.userData={angle:Math.random()*6.28,turn:Math.random()*4};scene.add(p);pedestrians.push(p)}
- for(let i=0;i<14;i++){const v=createVehicle([0xd8d8d8,0x253c6a,0x9b2824,0x252525,0xeeeeee][i%5]);v.scale.setScalar(.85);const axis=i%2;v.userData={axis,dir:i%4<2?1:-1,offset:(Math.floor(i/2)-3)*220,progress:Math.random()*1800};traffic.push(v);scene.add(v)}
+ for(let i=0;i<14;i++){const v=createVehicle([0xd8d8d8,0x253c6a,0x9b2824,0x252525,0xeeeeee][i%5]);v.scale.setScalar(.85);const axis=i%2;v.userData={axis,dir:i%4<2?1:-1,offset:(Math.floor(i/2)-3)*180,progress:Math.random()*1100};traffic.push(v);scene.add(v)}
 }
 function createSnow(){
  const count=1300,arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*500;arr[i*3+1]=Math.random()*90;arr[i*3+2]=(Math.random()-.5)*500}
@@ -197,7 +196,7 @@ function updateCityLife(dt){
  const o=toXZ(38.861,65.79);
  for(const v of traffic){v.userData.progress+=dt*11*v.userData.dir;if(v.userData.progress>950)v.userData.progress=-950;if(v.userData.progress< -950)v.userData.progress=950;if(v.userData.axis===0){v.position.set(o.x+v.userData.progress,.02,o.z+v.userData.offset);v.rotation.y=v.userData.dir>0?Math.PI/2:-Math.PI/2}else{v.position.set(o.x+v.userData.offset,.02,o.z+v.userData.progress);v.rotation.y=v.userData.dir>0?0:Math.PI}}
  for(const p of pedestrians){p.userData.turn-=dt;if(p.userData.turn<=0){p.userData.turn=2+Math.random()*5;p.userData.angle+=(Math.random()-.5)*2}p.position.x+=Math.sin(p.userData.angle)*dt*.8;p.position.z+=Math.cos(p.userData.angle)*dt*.8;p.rotation.y=p.userData.angle}
- for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const red=phase<20,amber=phase>=20&&phase<24,green=phase>=24;s.bulbs[0].material.color.setHex(red?0xff3028:0x421615);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(green?0x35ff5a:0x18351e);s.isRed=red}
+ for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const red=phase<20,amber=phase>=20&&phase<24,green=phase>=24;for(const lamps of s.bulbs){lamps[0].material.color.setHex(red?0xff3028:0x421615);lamps[1].material.color.setHex(amber?0xffd342:0x453718);lamps[2].material.color.setHex(green?0x35ff5a:0x18351e)}s.isRed=red}
 }
 function checkTrafficFine(){
  if(playerMode||Math.abs(speed)<4||performance.now()-lastFine<5000)return;
