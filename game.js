@@ -66,7 +66,7 @@ const POIS = [
 ];
 
 const SPAWN = { x: -80, z: 1200, heading: Math.PI };
-const VIEW = { cameraFar: 6200, fogNear: 420, fogFar: 3600 };
+const VIEW = { cameraFar: 2800, fogNear: 300, fogFar: 2200 };
 
 // Qo'shimcha avtosalonlar (biri milliy, biri elektr)
 const SALON_SPOTS = [
@@ -440,30 +440,46 @@ function instancedFromGltf(gltf, matrices, opts = {}) {
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  let s = 1;
-  if (opts.height) s = opts.height / Math.max(size.y, 1e-3);
-  else if (opts.footprint) s = opts.footprint / Math.max(size.x, size.z, 1e-3);
-  if (opts.maxHeight && size.y * s > opts.maxHeight) s = opts.maxHeight / size.y;
-  const S = new THREE.Matrix4().makeScale(s, s, s);
-  const T = new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z);
-  const norm = new THREE.Matrix4().multiplyMatrices(T, S);
+  let scale = 1;
+  if (opts.height) scale = opts.height / Math.max(size.y, 1e-3);
+  else if (opts.footprint) scale = opts.footprint / Math.max(size.x, size.z, 1e-3);
+  if (opts.maxHeight && size.y * scale > opts.maxHeight) scale = opts.maxHeight / size.y;
+  const norm = new THREE.Matrix4().multiplyMatrices(
+    new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z),
+    new THREE.Matrix4().makeScale(scale, scale, scale)
+  );
   const entries = [];
   root.traverse(o => {
     if (o.isMesh && o.geometry) {
       const g = o.geometry.clone();
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(norm, o.matrixWorld));
+      g.computeBoundingSphere();
       entries.push({ g, mat: o.material });
     }
   });
+
+  // 450 metrlik kataklar: kamera ko‘rmaydigan hududlar chizilmaydi.
+  const cellSize = opts.cellSize || 450;
+  const cells = new Map();
+  for (const matrix of matrices) {
+    const e = matrix.elements;
+    const key = Math.floor(e[12] / cellSize) + "," + Math.floor(e[14] / cellSize);
+    let list = cells.get(key);
+    if (!list) { list = []; cells.set(key, list); }
+    list.push(matrix);
+  }
   const group = new THREE.Group();
-  for (const e of entries) {
-    const inst = new THREE.InstancedMesh(e.g, e.mat, matrices.length);
-    for (let i = 0; i < matrices.length; i++) inst.setMatrixAt(i, matrices[i]);
-    inst.instanceMatrix.needsUpdate = true;
-    inst.castShadow = opts.castShadow !== false;
-    inst.receiveShadow = true;
-    inst.frustumCulled = false;
-    group.add(inst);
+  for (const list of cells.values()) {
+    for (const entry of entries) {
+      const inst = new THREE.InstancedMesh(entry.g, entry.mat, list.length);
+      for (let i = 0; i < list.length; i++) inst.setMatrixAt(i, list[i]);
+      inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = opts.castShadow === true;
+      inst.receiveShadow = false;
+      inst.frustumCulled = true;
+      inst.computeBoundingSphere();
+      group.add(inst);
+    }
   }
   return group;
 }
@@ -558,12 +574,12 @@ function makeLabelSprite(text, bg) {
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.78));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.82));
   // Shadow-map rendering is disabled for stable FPS on mid-range devices.
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   document.body.appendChild(renderer.domElement);
 }
 
@@ -578,7 +594,7 @@ function setupScene() {
   scene.add(ambient);
 
   sun = new THREE.DirectionalLight(0xfff2d0, 1.3);
-  sun.castShadow = true;
+  sun.castShadow = false;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -70;
   sun.shadow.camera.right = 70;
@@ -648,6 +664,9 @@ const cSunBot = new THREE.Color(0xff9a52);
 const _cTop = new THREE.Color();
 const _cBot = new THREE.Color();
 const _cSun = new THREE.Color(0xfff2d0);
+const _cDaylight = new THREE.Color(0xfff2d0);
+const _cWinter = new THREE.Color(0xf7fbff);
+const _moonDir = new THREE.Vector3();
 const _cSunset = new THREE.Color(0xffa64d);
 
 function updateSky(dt) {
@@ -671,7 +690,7 @@ function updateSky(dt) {
   sun.target.updateMatrixWorld();
 
   sun.intensity = day * 1.3 + sunset * 0.35;
-  _cSun.copy(_cSunset).lerp(new THREE.Color(0xfff2d0), day);
+  _cSun.copy(_cSunset).lerp(_cDaylight, day);
   sun.color.copy(_cSun);
   ambient.intensity = 0.12 + day * 0.5 + sunset * 0.06;
   ambient.color.setRGB(0.42 + 0.58 * day, 0.48 + 0.52 * day, 0.66 + 0.34 * day);
@@ -690,7 +709,7 @@ function updateSky(dt) {
   sunDisc.position.copy(camera.position).addScaledVector(sunDir, 4300);
   sunDisc.visible = elev > -0.2;
 
-  const mDir = new THREE.Vector3(-Math.cos(theta) * 0.8, Math.max(-elev, 0.12), -0.35).normalize();
+  const mDir = _moonDir.set(-Math.cos(theta) * 0.8, Math.max(-elev, 0.12), -0.35).normalize();
   moonDisc.position.copy(camera.position).addScaledVector(mDir, 4300);
   moonDisc.visible = nightF > 0.25;
 
@@ -701,7 +720,7 @@ function updateSky(dt) {
   // Qish rang tinti
   if (cityMat) {
     cityMat.color.setHex(MAP.cityColor);
-    if (state.winter) cityMat.color.lerp(new THREE.Color(0xf7fbff), 0.55);
+    if (state.winter) cityMat.color.lerp(_cWinter, 0.55);
   }
 
   // Salyutlar
