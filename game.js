@@ -120,11 +120,23 @@ function createHolidayDecor(origin){
 }
 function createTrafficLights(){
  const o=toXZ(38.861,65.79);
- for(const [dx,dz] of [[-13,-13],[13,-13],[-13,13],[13,13]]){
-  const pole=new THREE.Group();const stem=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,5,8),mat(0x30383d));stem.position.y=2.5;pole.add(stem);
-  const box=new THREE.Mesh(new THREE.BoxGeometry(.8,2,.55),mat(0x171b1e));box.position.set(0,4.8,0);pole.add(box);
-  const bulbs=[];[0x35d45a,0xf5c542,0xe23c32].forEach((col,i)=>{const bulb=new THREE.Mesh(new THREE.SphereGeometry(.24,12,10),new THREE.MeshBasicMaterial({color:col}));bulb.position.set(0,5.45-i*.62,.3);pole.add(bulb);bulbs.push(bulb)});
-  pole.position.set(o.x+dx,0,o.z+dz);scene.add(pole);signals.push({bulbs,position:new THREE.Vector3(o.x+dx,0,o.z+dz),phase:Math.random()*30});
+ // Svetoforlar 220 metrlik ko‘cha tarmog‘idagi chorrahalarga joylashtiriladi.
+ const intersections=[];
+ for(let n=-4;n<=4;n++){intersections.push({x:o.x+n*220,z:o.z});intersections.push({x:o.x,z:o.z+n*220})}
+ const seen=new Set();
+ for(const center of intersections){
+  const key=Math.round(center.x)+":"+Math.round(center.z);if(seen.has(key))continue;seen.add(key);
+  const phase=Math.random()*42;
+  for(const [dx,dz] of [[-10,-10],[10,-10],[-10,10],[10,10]]){
+   const pole=new THREE.Group();
+   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,5.2,8),mat(0x30383d));stem.position.y=2.6;pole.add(stem);
+   const box=new THREE.Mesh(new THREE.BoxGeometry(.85,2.25,.62),mat(0x171b1e));box.position.set(0,5.05,0);pole.add(box);
+   const bulbs=[];
+   // Yuqoridan pastga: qizil, sariq, yashil.
+   [0xe23c32,0xf5c542,0x35d45a].forEach((col,i)=>{const bulb=new THREE.Mesh(new THREE.SphereGeometry(.25,14,12),new THREE.MeshBasicMaterial({color:col}));bulb.position.set(0,5.75-i*.68,.34);pole.add(bulb);bulbs.push(bulb)});
+   pole.position.set(center.x+dx,0,center.z+dz);pole.rotation.y=Math.atan2(-dx,-dz);scene.add(pole);
+   if(dx===-10&&dz===-10)signals.push({bulbs,position:new THREE.Vector3(center.x,0,center.z),phase,isRed:false});
+  }
  }
 }
 function createAvatar(){
@@ -165,17 +177,17 @@ function updateCityLife(dt){
  const o=toXZ(38.861,65.79);
  for(const v of traffic){v.userData.progress+=dt*11*v.userData.dir;if(v.userData.progress>950)v.userData.progress=-950;if(v.userData.progress< -950)v.userData.progress=950;if(v.userData.axis===0){v.position.set(o.x+v.userData.progress,.02,o.z+v.userData.offset);v.rotation.y=v.userData.dir>0?Math.PI/2:-Math.PI/2}else{v.position.set(o.x+v.userData.offset,.02,o.z+v.userData.progress);v.rotation.y=v.userData.dir>0?0:Math.PI}}
  for(const p of pedestrians){p.userData.turn-=dt;if(p.userData.turn<=0){p.userData.turn=2+Math.random()*5;p.userData.angle+=(Math.random()-.5)*2}p.position.x+=Math.sin(p.userData.angle)*dt*.8;p.position.z+=Math.cos(p.userData.angle)*dt*.8;p.rotation.y=p.userData.angle}
- for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const green=phase<18,amber=phase>=18&&phase<22,red=!green&&!amber;s.bulbs[0].material.color.setHex(green?0x35ff5a:0x18351e);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(red?0xff3028:0x421615);s.isRed=red}
+ for(const s of signals){const phase=(performance.now()/1000+s.phase)%42;const red=phase<18,amber=phase>=18&&phase<22,green=phase>=22;s.bulbs[0].material.color.setHex(red?0xff3028:0x421615);s.bulbs[1].material.color.setHex(amber?0xffd342:0x453718);s.bulbs[2].material.color.setHex(green?0x35ff5a:0x18351e);s.isRed=red}
 }
 function checkTrafficFine(){
- if(playerMode||Math.abs(speed)<4||performance.now()-lastFine<8000)return;
- const o=toXZ(38.861,65.79);for(const s of signals){if(car.position.distanceTo(s.position)<13&&s.isRed){const fine=50000;state.money=Math.max(0,state.money-fine);lastFine=performance.now();save();ui();toast('🚨 QIZIL CHIROQ! Jarima: 50 000 so‘m');break}}
+ if(playerMode||Math.abs(speed)<4||performance.now()-lastFine<5000)return;
+ for(const s of signals){if(car.position.distanceTo(s.position)<25&&s.isRed){const fine=50000;state.money=Math.max(0,state.money-fine);lastFine=performance.now();save();ui();toast('🚨 QIZIL CHIROQDAN O‘TDINGIZ! Jarima: 50 000 so‘m');break}}
 }
 function roadWidth(tags){const h=tags.highway||'';return ({motorway:15,trunk:13,primary:12,secondary:10,tertiary:8,residential:6,unclassified:5,service:4,living_street:4,track:3,path:2,footway:1.5})[h]||5}
 function addRoad(points,width,type){
  if(points.length<2)return;
  const material=type==='motorway'||type==='trunk'?mat(0x383d42):asphalt;
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1||len>1500)continue;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1||len>12000)continue;
  const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.12,len),material);mesh.position.set((a.x+b.x)/2,.02,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;scene.add(mesh);roadMeshes.push(mesh);roads.push({a,b,width});if(width>=7){const mark=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,len*.82),mat(0xd7c99a));mark.position.set((a.x+b.x)/2,.105,(a.z+b.z)/2);mark.rotation.y=Math.atan2(dx,dz);scene.add(mark)}}
 }
 function addBuilding(coords,tags){
@@ -240,7 +252,7 @@ function addEvents(){
  addEventListener('keyup',e=>keys[e.code]=false);
  $('closeModal').onclick=closeModal;$('actionBtn').onclick=togglePlayer;$('jobButton').onclick=()=>job?(scene.remove(job.marker),job=null,$('jobTitle').textContent='Erkin sayohat',$('jobText').textContent='Vazifa bekor qilindi.',$('jobButton').textContent='ISH TANLASH'):chooseJob();
  $('modalContent').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.buy)chooseCar(b.dataset.buy);if(b.dataset.job)startJob(b.dataset.job)});
- document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+ document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}keys[k]=true});const release=e=>{keys[k]=false};['pointerup','pointerleave','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,release))});
  addEventListener('resize',resize);$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
 }
 function resize(){if(!renderer||!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
