@@ -1,55 +1,31 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="uz">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Qarshi Car — 3D o'yin</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101820">
+  <title>Qarshi Car — Open World</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-  <!-- Chap yuqori: pul va mashina -->
-  <div id="hud">
-    <div class="panel">
-      <div>💰 <span id="money">0</span> so'm</div>
-      <div>🚗 <span id="carName">Matiz</span></div>
-    </div>
-    <div class="panel" id="jobPanel">
-      <div class="title">Ish: <span id="jobName">yo'q</span></div>
-      <div id="jobDesc">Yangi ish qidirilmoqda...</div>
-      <div id="jobInfo"></div>
-    </div>
+  <div id="loading"><div class="loader"></div><b>QARSHI CAR</b><span id="loadText">Qarshi xaritasi yuklanmoqda...</span></div>
+  <header id="hud">
+    <div class="brand">QARSHI <b>CAR</b><small>OPEN WORLD</small></div>
+    <div class="stat">💰 <strong id="money">25 000</strong> so'm</div>
+    <div class="stat">🚘 <strong id="carName">Damas</strong></div>
+    <div class="stat">⛽ <strong id="fuel">100</strong>%</div>
+  </header>
+  <div id="mission"><small>FAOL VAZIFA</small><b id="jobTitle">Erkin sayohat</b><span id="jobText">Shaharni o'rganing yoki ish boshlang.</span><button id="jobButton">ISH TANLASH</button></div>
+  <div id="minimapWrap"><canvas id="minimap" width="220" height="220"></canvas><small>QARSHI HUDUDI</small></div>
+  <div id="speed"><strong id="speedValue">0</strong><small>KM/H</small><div id="gear">N</div></div>
+  <div id="help">WASD / strelkalar — haydash · SPACE — qo'l tormozi · C — kamera · E — salon · R — yo'lga qaytish</div>
+  <div id="touch">
+    <div class="dpad"><button data-key="ArrowUp">▲</button><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button></div></div>
+    <div class="pedals"><button data-key="Space">HANDBRAKE</button><button data-key="Shift">BRAKE</button><button data-key="KeyW" class="gas">GAZ</button></div>
   </div>
-
-  <!-- O'ng yuqori: xarita -->
-  <canvas id="minimap" width="200" height="200"></canvas>
-
-  <!-- O'ng pastki: tezlik -->
-  <div id="speed"><span id="speedVal">0</span> km/h</div>
-
-  <!-- Chap pastki: boshqaruv -->
-  <div id="controls">
-    <b>Boshqaruv</b><br>
-    W / ↑ — gaz &nbsp; S / ↓ — tormoz/orqaga<br>
-    A D / ← → — burilish &nbsp; Space — qo'l tormozi<br>
-    E — avtosalon &nbsp; X — ishni bekor qilish<br>
-    R — mashinani yo'lga qaytarish &nbsp; Esc — yopish
-  </div>
-
-  <div id="prompt">E tugma — Avtosalon</div>
-  <div id="toast"></div>
-
-  <!-- Avtosalon oynasi -->
-  <div id="shop" class="hidden">
-    <div class="shopBox">
-      <h2>🚘 Avtosalon</h2>
-      <p>Mablag': <b><span id="shopMoney">0</span> so'm</b></p>
-      <div id="carList"></div>
-      <button id="closeShop">Yopish (Esc)</button>
-    </div>
-  </div>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <div id="prompt"></div><div id="toast"></div>
+  <section id="modal" class="hidden"><div class="modalBox"><button class="x" id="closeModal">✕</button><h2 id="modalTitle">Avtosalon</h2><p id="modalDesc">Mashina tanlang</p><div id="modalContent"></div></div></section>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
