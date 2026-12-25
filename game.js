@@ -68,13 +68,16 @@ function createCar(){
 }
 function createSalon(){
  const p=toXZ(38.8615,65.795);salonPos=new THREE.Vector3(p.x,0,p.z);
- const shop=new THREE.Group();const base=new THREE.Mesh(new THREE.BoxGeometry(34,9,25),mat(0xe5e2d8));base.position.y=4.5;shop.add(base);
- const front=new THREE.Mesh(new THREE.PlaneGeometry(29,6),new THREE.MeshPhysicalMaterial({color:0x80b9c9,transparent:true,opacity:.35,roughness:.08,side:THREE.DoubleSide}));front.position.set(0,4.5,12.56);shop.add(front);
- const roof=new THREE.Mesh(new THREE.BoxGeometry(36,.7,27),mat(0x343b40));roof.position.y=9;shop.add(roof);
+ const shop=new THREE.Group();
+ const floor=new THREE.Mesh(new THREE.BoxGeometry(34,.5,25),mat(0xbfc5c3));floor.position.y=.25;shop.add(floor);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(34,9,.7),mat(0xe5e2d8));back.position.set(0,4.75,-12);shop.add(back);
+ for(const x of [-16.7,16.7]){const wall=new THREE.Mesh(new THREE.BoxGeometry(.7,9,25),mat(0xe5e2d8));wall.position.set(x,4.75,0);shop.add(wall)}
+ const front=new THREE.Mesh(new THREE.PlaneGeometry(32,7.6),new THREE.MeshPhysicalMaterial({color:0x91d9ed,transparent:true,opacity:.18,roughness:.06,metalness:.1,side:THREE.DoubleSide}));front.position.set(0,4.6,12.38);shop.add(front);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(36,.7,27),mat(0x343b40));roof.position.y=9.2;shop.add(roof);
  const sign=new THREE.Mesh(new THREE.BoxGeometry(20,1.8,.35),mat(0xb52e25));sign.position.set(0,7.6,12.8);shop.add(sign);
  shop.position.set(p.x,0,p.z);scene.add(shop);
  const lot=new THREE.Mesh(new THREE.PlaneGeometry(54,42),mat(0x66696a));lot.rotation.x=-Math.PI/2;lot.position.set(p.x,.015,p.z+42);scene.add(lot);
- cars.slice(1,5).forEach((c,i)=>{const display=createVehicle(c.color);display.scale.setScalar(1.1);display.position.set(p.x-18+i*12,.05,p.z+34);display.rotation.y=Math.PI;scene.add(display)});
+ cars.slice(1,5).forEach((c,i)=>{const display=createVehicle(c.color);display.scale.setScalar(1.05);display.position.set(p.x-12+i*8,.05,p.z+2);display.rotation.y=Math.PI;scene.add(display)});
  const marker=new THREE.Mesh(new THREE.CylinderGeometry(4,4,.25,24),mat(0xf0b52e));marker.position.set(p.x,.2,p.z+17);scene.add(marker);
 }
 function createVehicle(color){
@@ -106,6 +109,14 @@ function createCity(){
  for(let i=0;i<110;i++){const x=origin.x+(Math.random()-.5)*1750,z=origin.z+(Math.random()-.5)*1750;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,3,7),mat(0x65472c));trunk.position.set(x,1.5,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random(),8,7),mat([0x3f7145,0x527d48,0x66864c][i%3]));crown.position.set(x,4,z);crown.castShadow=true;scene.add(crown)}
  // Yo‘l chetidagi ko‘cha chiroqlari.
  for(let n=-4;n<=4;n++)for(let side of [-1,1]){const x=origin.x+n*220+side*10,z=origin.z-850;const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,7,8),mat(0x3b4245));pole.position.set(x,3.5,z);scene.add(pole);const arm=new THREE.Mesh(new THREE.BoxGeometry(2,.12,.12),mat(0x3b4245));arm.position.set(x+side,6.8,z);scene.add(arm);const bulb=new THREE.PointLight(0xffd88b,0,45);bulb.position.set(x+side*1.8,6.6,z);scene.add(bulb)}
+ if(winterActive())createHolidayDecor(origin);
+}
+function createHolidayDecor(origin){
+ const tree=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.5,.8,3,8),mat(0x604329));trunk.position.y=1.5;tree.add(trunk);
+ for(let i=0;i<4;i++){const cone=new THREE.Mesh(new THREE.ConeGeometry(5-i*.9,5,12),mat(0x17633e));cone.position.y=4+i*2.2;tree.add(cone)}
+ const colors=[0xff3434,0xffd23f,0x39c8ff,0xff68cf];for(let i=0;i<34;i++){const a=i*2.4,r=1.2+(i%8)*.42,y=3+(i%4)*2.1;const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8),new THREE.MeshBasicMaterial({color:colors[i%4]}));ball.position.set(Math.cos(a)*r,y,Math.sin(a)*r);tree.add(ball)}
+ const star=new THREE.Mesh(new THREE.OctahedronGeometry(.8),new THREE.MeshBasicMaterial({color:0xffdf65}));star.position.y=12.1;tree.add(star);tree.position.set(origin.x+55,0,origin.z+55);scene.add(tree);
+ for(let n=0;n<8;n++){const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,6,8),mat(0x374047));pole.position.set(origin.x-90+n*26,3,origin.z+15);scene.add(pole);const bulb=new THREE.PointLight([0xff5b4e,0xffd84a,0x53d9ff][n%3],1.2,35);bulb.position.set(origin.x-90+n*26,6,origin.z+15);scene.add(bulb)}
 }
 function createTrafficLights(){
  const o=toXZ(38.861,65.79);
