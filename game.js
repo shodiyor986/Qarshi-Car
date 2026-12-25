@@ -22,6 +22,7 @@ const cars=[
 ];
 let scene,camera,renderer,car,carBody,followCam=true,keys={},speed=0,heading=0,fuel=state.fuel||100;
 let playerMode=false,avatar,traffic=[],pedestrians=[],signals=[],snow=null,fireworks=[],gameDate=new Date(),gameSeconds=0,fireworkTimer=0,lastFine=0,newYearDone='',lastClock=0,carPaint=null,hemiLight=null,sunLight=null,crackerTimer=0;
+if(!((gameDate.getMonth()===11&&gameDate.getDate()>=10)||(gameDate.getMonth()===0&&gameDate.getDate()<=10)))gameDate=new Date(gameDate.getFullYear(),11,10,8,0,0);
 let roads=[],roadMeshes=[],buildings=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0;
 const roadData=[],buildingData=[],waterData=[];
 const save=()=>{state.fuel=fuel;localStorage.setItem(SAVE,JSON.stringify(state));};
