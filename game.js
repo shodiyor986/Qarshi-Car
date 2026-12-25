@@ -35,7 +35,7 @@ function init(){
  scene.add(new THREE.HemisphereLight(0xffffff,0x65704c,1.5));
  const sun=new THREE.DirectionalLight(0xfff0d2,2);sun.position.set(-900,1500,500);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
  const g=new THREE.Mesh(new THREE.PlaneGeometry(100000,70000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
- createBoundary();createCar();createSalon();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.')});
+ createBoundary();createCar();createSalon();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.');setTimeout(()=>$('loading').classList.add('hidden'),1200)});
  animate();
 }
 function createBoundary(){
