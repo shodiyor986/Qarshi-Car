@@ -1,0 +1,179 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: #000;
+  color: #fff;
+  user-select: none;
+}
+
+canvas { display: block; }
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+
+.panel {
+  background: rgba(10, 20, 30, 0.68);
+  border-radius: 12px;
+  padding: 10px 14px;
+  min-width: 230px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+#money { font-weight: 700; color: #ffd54a; }
+#jobName { font-weight: 700; color: #7fe0d8; }
+#jobDesc { margin-top: 4px; font-size: 15px; }
+#jobInfo { margin-top: 4px; font-size: 13px; opacity: 0.85; }
+
+#minimap {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 200px;
+  height: 200px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  z-index: 2;
+}
+
+#speed {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  font-size: 30px;
+  font-weight: 800;
+  text-shadow: 0 2px 6px #000;
+  z-index: 2;
+}
+
+#speed span { font-size: 40px; }
+
+#controls {
+  position: fixed;
+  bottom: 16px;
+  left: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 10px;
+  padding: 8px 12px;
+  z-index: 2;
+}
+
+#prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 110px;
+  transform: translateX(-50%);
+  background: #2fb7ae;
+  color: #fff;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: 10px;
+  display: none;
+  z-index: 3;
+}
+
+#toast {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  transform: translate(-50%, -20px);
+  background: rgba(0, 0, 0, 0.72);
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-size: 19px;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+  z-index: 4;
+  text-align: center;
+}
+
+#toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#shop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.hidden { display: none !important; }
+
+.shopBox {
+  background: #fff;
+  color: #222;
+  border-radius: 16px;
+  padding: 20px;
+  width: min(560px, 92vw);
+  max-height: 88vh;
+  overflow: auto;
+}
+
+.shopBox h2 { margin: 0 0 6px; }
+
+.carCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #333;
+  flex-shrink: 0;
+}
+
+.info { flex: 1; display: flex; flex-direction: column; }
+.info small { color: #666; }
+
+.carCard button,
+#closeShop {
+  background: #2fb7ae;
+  color: #fff;
+  border: 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.carCard button:disabled {
+  background: #aaa;
+  cursor: default;
+}
+
+#closeShop {
+  width: 100%;
+  margin-top: 8px;
+  background: #444;
+}
+
+@media (max-width: 600px) {
+  #minimap { width: 130px; height: 130px; }
+  #controls { display: none; }
+  .panel { min-width: 180px; font-size: 14px; }
+}
