@@ -34,9 +34,9 @@ const groundMat=mat(0xb9b18a),asphalt=mat(0x44494d),buildingMat=mat(0xd9cdb8),wa
 function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0xa9c9dc);scene.fog=new THREE.Fog(0xa9c9dc,1500,7000);
  camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,18000);
- renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(renderer.domElement);
+ renderer=new THREE.WebGLRenderer({antialias:innerWidth>700,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.15:1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(renderer.domElement);
  hemiLight=new THREE.HemisphereLight(0xffffff,0x65704c,1.5);scene.add(hemiLight);
- sunLight=new THREE.DirectionalLight(0xfff0d2,2);sunLight.position.set(-900,1500,500);sunLight.castShadow=true;sunLight.shadow.mapSize.set(2048,2048);scene.add(sunLight);
+ sunLight=new THREE.DirectionalLight(0xfff0d2,2);sunLight.position.set(-900,1500,500);sunLight.castShadow=true;sunLight.shadow.mapSize.set(1024,1024);scene.add(sunLight);
  const g=new THREE.Mesh(new THREE.PlaneGeometry(100000,70000),groundMat);g.rotation.x=-Math.PI/2;g.position.y=-.15;g.receiveShadow=true;scene.add(g);
  createBoundary();createCar();createSalon();createCity();createAvatar();createPeople();createSnow();resize();addEvents();loadOSM().then(()=>{$('loadText').textContent='Yo‘llar tayyor. Kalitni burang va yo‘lga chiqing!';setTimeout(()=>$('loading').classList.add('hidden'),700)}).catch(e=>{console.error(e);$('loadText').textContent='Xarita serveri javob bermadi. Qayta yuklang.';toast('Xarita yuklanmadi. Internetni tekshiring.');setTimeout(()=>$('loading').classList.add('hidden'),1200)});
  animate();
@@ -170,7 +170,7 @@ function addBuilding(coords,tags){
  coords.forEach(p=>{minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z)});
  const w=maxX-minX,d=maxZ-minZ;if(w<3||d<3||w>100||d>100)return;
  const h=Number(tags['building:levels']||0)*3.1||3+Math.random()*5;
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMat);mesh.position.set((minX+maxX)/2,h/2,(minZ+maxZ)/2);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);buildings.push(mesh);
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMat);mesh.position.set((minX+maxX)/2,h/2,(minZ+maxZ)/2);mesh.castShadow=false;mesh.receiveShadow=false;scene.add(mesh);buildings.push(mesh);
 }
 function addMapLabel(x,z,label,color=0xd49a2e){
  const group=new THREE.Group();
@@ -223,7 +223,7 @@ async function loadOSM(){
   if(!el.geometry)continue;
   const pts=el.geometry.map(n=>toXZ(n.lat,n.lon));
   if(tags.highway){addRoad(pts,roadWidth(tags),tags.highway);roadCount++}
-  else if(tags.building && buildingCount<2200){addBuilding(pts,tags);buildingCount++}
+  else if(tags.building && buildingCount<(innerWidth<700?850:1800)){addBuilding(pts,tags);buildingCount++}
   else if(tags.waterway){const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p.x,.1,p.z)));scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x3989ad,linewidth:3})))}
   else if(tags.landuse==='grass'||tags.landuse==='forest'||tags.landuse==='recreation_ground'||tags.landuse==='park'){addGreenArea(pts);greenCount++}
  }
