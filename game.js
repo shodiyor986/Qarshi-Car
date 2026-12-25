@@ -1,109 +1,138 @@
 import * as THREE from 'three';
 
 /* =========================================================
-   QARSHI CAR — to‘liq qayta yozilgan versiya
+   QARSHI CAR — HILOL XARITASI 3D OLAM
+   Rasm bo‘yicha: qizil chiziq ichi — quruqlik (Hilol),
+   tashqarisi — dengiz.
    ========================================================= */
 
-// ---------- GLOBAL STATE ----------
+// ---------- STATE ----------
 let renderer, scene, camera, clock;
-let sun, moon, ambient;
+let sun, moon, ambient, playerLight;
 let carGroup, playerAvatar;
-let carVisible = true;
 let inCar = true;
 let keys = {};
 
+let seaMesh, seaGeo, seaBasePositions;
 let snowSystem = null;
 let snowKids = [];
-let fireworks = [];        // active firework particles
-let rockets = [];          // rising rockets
+let fireworks = [];
+let rockets = [];
 let fuelStations = [];
 let salons = [];
-let nearSalon = null;
-let nearStation = null;
+let boats = [];
+let nearSalon = null, nearStation = null;
 
 let money = 25000;
 let gameDate = new Date();
 let gameTemp = 15;
 let winter = false;
-
-let vehicle = {
-  speed: 0,
-  maxSpeed: 105,
-  accel: 18,
-  fuel: 100,
-  fuelType: 'petrol',   // petrol | methane | electric | hybrid
-  def: null,
-  purchased: {}
-};
-
 let newYearDone = null;
-let promptTimer = 0;
 let toastTimer = 0;
 
+// Perf
+let fpsAccum = 0, fpsFrames = 0, fpsValue = 60, drawCalls = 0;
+const MAX_FIREWORKS = 4;
+
+// Reusable
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+
+let SHARED = {};
+
+// ---------- MAP COORDINATE SYSTEM ----------
+// Image normalized (u,v) in [0..1] -> world (x,z)
+const WORLD = 900;
+function uv(u, v) {
+  return new THREE.Vector3((u - 0.5) * WORLD, 0, (v - 0.5) * WORLD);
+}
+function uvXZ(u, v, y = 0) {
+  return [(u - 0.5) * WORLD, y, (v - 0.5) * WORLD];
+}
+
+// Qizil chiziq (qirg‘oq) nuqtalari — rasmga moslab olingan
+const ISLAND_UV = [
+  [0.47, 0.07], [0.56, 0.055], [0.66, 0.07], [0.76, 0.10],
+  [0.85, 0.17], [0.90, 0.28], [0.92, 0.42], [0.92, 0.56],
+  [0.90, 0.68], [0.86, 0.79], [0.81, 0.88], [0.70, 0.93],
+  [0.56, 0.95], [0.44, 0.95], [0.32, 0.92], [0.20, 0.86],
+  [0.12, 0.76], [0.07, 0.63], [0.07, 0.49], [0.11, 0.36],
+  [0.18, 0.25], [0.28, 0.15], [0.38, 0.095]
+];
+
+// Landmarklar (rasmdagi yozuvlar)
+const LANDMARKS = [
+  { id:'qurilish1', name:'Hilol Osiyo qurilish mollari', icon:'🏗️', u:0.485, v:0.225, type:'warehouse' },
+  { id:'qurilish2', name:'Hilol Qarshi tum. Qurilish mollari', icon:'🧱', u:0.435, v:0.39, type:'warehouse' },
+  { id:'bekobod',   name:'Bekobod mahalla', icon:'🏘️', u:0.68, v:0.175, type:'mahalla' },
+  { id:'maktab',    name:'2-son kasb hunar maktabi', icon:'🎓', u:0.135, v:0.63, type:'school' },
+  { id:'market',    name:'Hilol Market', icon:'🛒', u:0.44, v:0.66, type:'market' },
+  { id:'masjid',    name:'Hilol Jomiy Masjidi', icon:'🕌', u:0.34, v:0.71, type:'mosque' },
+  { id:'dorixona',  name:'Dorixona / Do‘kon', icon:'💊', u:0.505, v:0.725, type:'shop' }
+];
+
+// ---------- VEHICLES ----------
 const VEHICLES = [
-  // Milliy — BENZIN (qimmatroq)
-  { id:'damas_petrol',   name:'Damas (Benzin)',    price:0,      max:105, acc:18, color:0xe8e8e8, fuel:'petrol',  salon:'national', type:'hatch' },
-  { id:'matiz_petrol',   name:'Matiz (Benzin)',    price:18000,  max:125, acc:22, color:0x40a4db, fuel:'petrol',  salon:'national', type:'hatch' },
-  { id:'nexia_petrol',   name:'Nexia 3 (Benzin)',  price:42000,  max:155, acc:26, color:0x263f70, fuel:'petrol',  salon:'national', type:'sedan' },
-  { id:'lacetti_petrol', name:'Lacetti (Benzin)',  price:65000,  max:165, acc:28, color:0x25282d, fuel:'petrol',  salon:'national', type:'sedan' },
-
-  // Milliy — METAN (arzonroq)
-  { id:'damas_methane',   name:'Damas (Metan)',    price:0,     max:95,  acc:16, color:0xc0c0c0, fuel:'methane', salon:'national', type:'hatch' },
-  { id:'matiz_methane',   name:'Matiz (Metan)',    price:13000, max:115, acc:20, color:0x40a4db, fuel:'methane', salon:'national', type:'hatch' },
-  { id:'nexia_methane',   name:'Nexia 3 (Metan)',  price:37000, max:145, acc:24, color:0x263f70, fuel:'methane', salon:'national', type:'sedan' },
-
-  // Elektr / gibrid
+  { id:'damas_petrol',   name:'Damas (Benzin)',    price:0,      max:105, acc:18, color:0xe8e8e8, fuel:'petrol',   salon:'national', type:'hatch' },
+  { id:'matiz_petrol',   name:'Matiz (Benzin)',    price:18000,  max:125, acc:22, color:0x40a4db, fuel:'petrol',   salon:'national', type:'hatch' },
+  { id:'nexia_petrol',   name:'Nexia 3 (Benzin)',  price:42000,  max:155, acc:26, color:0x263f70, fuel:'petrol',   salon:'national', type:'sedan' },
+  { id:'lacetti_petrol', name:'Lacetti (Benzin)',  price:65000,  max:165, acc:28, color:0x25282d, fuel:'petrol',   salon:'national', type:'sedan' },
+  { id:'damas_methane',  name:'Damas (Metan)',     price:0,      max:95,  acc:16, color:0xc0c0c0, fuel:'methane',  salon:'national', type:'hatch' },
+  { id:'matiz_methane',  name:'Matiz (Metan)',     price:13000,  max:115, acc:20, color:0x40a4db, fuel:'methane',  salon:'national', type:'hatch' },
+  { id:'nexia_methane',  name:'Nexia 3 (Metan)',   price:37000,  max:145, acc:24, color:0x263f70, fuel:'methane',  salon:'national', type:'sedan' },
   { id:'leaf',           name:'Nissan Leaf (Elektr)', price:120000, max:150, acc:28, color:0x2e8b57, fuel:'electric', salon:'electric', type:'hatch' },
   { id:'prius',          name:'Toyota Prius (Gibrid)',price:95000,  max:160, acc:26, color:0xb0b0b0, fuel:'hybrid',   salon:'electric', type:'sedan' },
   { id:'byd_seal',       name:'BYD Seal (Elektr)',   price:220000, max:180, acc:35, color:0x1a1a2e, fuel:'electric', salon:'electric', type:'sedan' },
   { id:'tesla_model3',   name:'Tesla Model 3 (Elektr)',price:250000,max:200, acc:40, color:0xffffff, fuel:'electric', salon:'electric', type:'sedan' }
 ];
-
-// default start vehicle
 const START_VEHICLE = VEHICLES[0];
+
+let vehicle = { speed:0, maxSpeed:105, accel:18, fuel:100, fuelType:'petrol', def:START_VEHICLE };
 
 // ---------- MATERIAL HELPERS ----------
 function mat(color, roughness = 0.6, metalness = 0.1) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness });
 }
-
 function carPaint(color) {
   return new THREE.MeshPhysicalMaterial({
-    color,
-    metalness: 0.85,
-    roughness: 0.22,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.2
+    color, metalness: 0.85, roughness: 0.22,
+    clearcoat: 1.0, clearcoatRoughness: 0.08
   });
 }
-
 function glassMat() {
   return new THREE.MeshPhysicalMaterial({
-    color: 0x8fc7db,
-    metalness: 0.25,
-    roughness: 0.08,
-    transparent: true,
-    opacity: 0.72,
-    envMapIntensity: 1.3,
-    side: THREE.DoubleSide
+    color: 0x8fc7db, metalness: 0.25, roughness: 0.08,
+    transparent: true, opacity: 0.72, side: THREE.DoubleSide
   });
 }
-
 function emissiveMat(color, intensity = 1) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: intensity,
-    roughness: 0.3
-  });
+  return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
+}
+
+function buildSharedMaterials() {
+  SHARED.trim = mat(0x101012, 0.9, 0.3);
+  SHARED.chrome = mat(0xdadada, 0.15, 1.0);
+  SHARED.tire = mat(0x0a0a0a, 0.95, 0.05);
+  SHARED.glass = glassMat();
+  SHARED.headLight = emissiveMat(0xfff6d6, 0.9);
+  SHARED.tailLight = emissiveMat(0xff2a2a, 0.7);
+  SHARED.plate = mat(0xffffff, 0.4, 0.2);
+  SHARED.lampOn = emissiveMat(0xffe28a, 1.0);
+  SHARED.lampOff = mat(0x333338, 0.6, 0.6);
+  SHARED.snow = mat(0xf0f8ff, 0.9, 0.0);
+  SHARED.skin = mat(0xf2c9a0, 0.85, 0.05);
+  SHARED.hair = mat(0x2a1a0a, 0.9, 0.05);
+  SHARED.shoe = mat(0x111111, 0.8, 0.05);
+  SHARED.pants = mat(0x222a3a, 0.85, 0.05);
+  SHARED.shirt = mat(0x2e6ba8, 0.85, 0.05);
 }
 
 // ---------- INIT ----------
 function init() {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance', stencil:false });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,511 +141,866 @@ function init() {
   document.body.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8ecae6);
-  scene.fog = new THREE.Fog(0x8ecae6, 100, 500);
+  scene.background = new THREE.Color(0x6fb6d6);
+  scene.fog = new THREE.Fog(0x6fb6d6, 160, 520);
 
-  camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
-  camera.position.set(0, 8, 12);
+  camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 900);
+  camera.position.set(0, 30, 80);
 
   clock = new THREE.Clock();
+  buildSharedMaterials();
 
-  // LIGHTS
-  ambient = new THREE.AmbientLight(0xffffff, 0.55);
+  // LIGHTS (optimallashtirilgan: 3 ta asosiy)
+  ambient = new THREE.AmbientLight(0xffffff, 0.62);
   scene.add(ambient);
 
-  sun = new THREE.DirectionalLight(0xfff2d0, 1.3);
-  sun.position.set(60, 90, 40);
+  sun = new THREE.DirectionalLight(0xfff2d0, 1.35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -120;
-  sun.shadow.camera.right = 120;
-  sun.shadow.camera.top = 120;
-  sun.shadow.camera.bottom = -120;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -60;
+  sun.shadow.camera.right = 60;
+  sun.shadow.camera.top = 60;
+  sun.shadow.camera.bottom = -60;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 300;
+  sun.shadow.camera.far = 180;
   sun.shadow.bias = -0.0005;
   scene.add(sun);
+  scene.add(sun.target);
 
-  moon = new THREE.DirectionalLight(0x9bb8e0, 0.25);
+  moon = new THREE.DirectionalLight(0x9bb8e0, 0.22);
   moon.position.set(-60, 80, -40);
   scene.add(moon);
 
-  // WORLD
-  buildGround();
-  buildRoads();
-  buildBuildings();
-  buildTrees();
-  buildStreetLights();
+  playerLight = new THREE.PointLight(0xffe8b0, 0, 28);
+  playerLight.position.set(0, 5, 0);
+  scene.add(playerLight);
+
+  // ===== DUNYO QURILISHI =====
+  buildSea();
+  buildIsland();
+  buildZonesAndRoads();
+  buildLandmarks();
+  buildMahallaHouses();
+  buildTreesAndLamps();
   buildSalons();
   buildFuelStations();
+  buildBoats();
   buildSnowKids();
 
-  // CAR + PLAYER
+  // Mashina va piyoda
   buildCar(START_VEHICLE);
-  buildAvatar();
+  carGroup.position.copy(uv(0.455, 0.55));
+  carGroup.rotation.y = Math.PI;
 
-  // WEATHER
+  buildAvatar();
   buildSnowSystem();
 
-  // EVENTS + UI
   addEvents();
   updateDate();
   updateHUD();
 
+  setTimeout(() => document.getElementById('loading').classList.add('hide'), 300);
   animate();
 }
 
-// ---------- WORLD ----------
-function buildGround() {
-  const geo = new THREE.PlaneGeometry(1200, 1200, 40, 40);
-  const m = new THREE.MeshStandardMaterial({ color: 0x4a7c3f, roughness: 0.95 });
-  const ground = new THREE.Mesh(geo, m);
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  ground.name = 'ground';
-  scene.add(ground);
-}
+// =========================================================
+// DENGIZ (qizil chiziqdan tashqarisi)
+// =========================================================
+function buildSea() {
+  // Katta tekislik + to‘lqinli vertex animatsiya
+  const size = 2600;
+  const seg = 50;
+  seaGeo = new THREE.PlaneGeometry(size, size, seg, seg);
+  seaGeo.rotateX(-Math.PI / 2);
 
-function buildRoads() {
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.85 });
-  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, emissive: 0x222222 });
-
-  // Main road (N-S) along x=0
-  const road1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 400), roadMat);
-  road1.rotation.x = -Math.PI / 2;
-  road1.position.y = 0.02;
-  road1.receiveShadow = true;
-  scene.add(road1);
-
-  // Cross road (E-W) along z=0
-  const road2 = new THREE.Mesh(new THREE.PlaneGeometry(400, 14), roadMat);
-  road2.rotation.x = -Math.PI / 2;
-  road2.position.y = 0.02;
-  road2.receiveShadow = true;
-  scene.add(road2);
-
-  // Center dashes on road1
-  for (let z = -180; z < 180; z += 14) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 5), lineMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.03, z);
-    scene.add(dash);
-  }
-  // Side lines road1
-  for (const x of [-6.5, 6.5]) {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 400), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(x, 0.03, 0);
-    scene.add(line);
+  const pos = seaGeo.attributes.position;
+  seaBasePositions = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    seaBasePositions[i * 3] = pos.getX(i);
+    seaBasePositions[i * 3 + 1] = pos.getY(i);
+    seaBasePositions[i * 3 + 2] = pos.getZ(i);
   }
 
-  // Cross road dashes
-  for (let x = -180; x < 180; x += 14) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.4), lineMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(x, 0.03, 0);
-    scene.add(dash);
-  }
-}
-
-function buildBuildings() {
-  const positions = [
-    [-35, 0, 55, 18, 22, 18],
-    [-35, 0, -55, 16, 18, 16],
-    [35, 0, 55, 16, 20, 16],
-    [60, 0, 30, 14, 16, 14],
-    [-60, 0, -30, 14, 16, 14],
-    [80, 0, -50, 20, 24, 18],
-    [-80, 0, 60, 18, 20, 16],
-    [40, 0, -140, 22, 26, 20],
-    [-50, 0, 130, 20, 22, 18],
-    [120, 0, 80, 16, 18, 16],
-    [-120, 0, -80, 16, 18, 16]
-  ];
-
-  positions.forEach(([x, y, z, w, h, d]) => {
-    const b = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
-      mat(0xb8b4a8, 0.85, 0.05)
-    );
-    b.position.set(x, h / 2, z);
-    b.castShadow = true;
-    b.receiveShadow = true;
-    scene.add(b);
-
-    // Windows (grid of emissive rectangles)
-    const winCols = Math.floor(w / 3);
-    const winRows = Math.floor(h / 3.5);
-    for (let i = 0; i < winCols; i++) {
-      for (let j = 0; j < winRows; j++) {
-        const win = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.2, 1.5),
-          emissiveMat(0xffd88a, 0.35)
-        );
-        win.position.set(
-          x - w / 2 + 1.8 + i * 3,
-          2 + j * 3.5,
-          z + d / 2 + 0.05
-        );
-        scene.add(win);
-        // Back windows
-        const winB = win.clone();
-        winB.position.z = z - d / 2 - 0.05;
-        winB.rotation.y = Math.PI;
-        scene.add(winB);
-      }
-    }
-  });
-}
-
-function buildTrees() {
-  const treePos = [
-    [-18, 18], [18, 18], [-18, -18], [18, -18],
-    [-70, 70], [70, -70], [-70, -70], [70, 70],
-    [-100, 0], [100, 0], [0, 100], [0, -100],
-    [-40, 90], [40, -90], [90, 50], [-90, -50]
-  ];
-  treePos.forEach(([x, z]) => {
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.25, 0.35, 2.5, 8),
-      mat(0x6b4423, 0.95, 0)
-    );
-    trunk.position.set(x, 1.25, z);
-    trunk.castShadow = true;
-    scene.add(trunk);
-
-    const leaves = new THREE.Mesh(
-      new THREE.ConeGeometry(2, 5, 10),
-      mat(0x2d5a2d, 0.9, 0.05)
-    );
-    leaves.position.set(x, 4.5, z);
-    leaves.castShadow = true;
-    scene.add(leaves);
-  });
-}
-
-function buildStreetLights() {
-  for (let z = -150; z <= 150; z += 30) {
-    for (const x of [-7.5, 7.5]) {
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.15, 6, 6),
-        mat(0x333333, 0.6, 0.6)
-      );
-      pole.position.set(x, 3, z);
-      pole.castShadow = true;
-      scene.add(pole);
-
-      const lamp = new THREE.Mesh(
-        new THREE.SphereGeometry(0.35, 10, 10),
-        emissiveMat(0xffe28a, 0.9)
-      );
-      lamp.position.set(x, 6.2, z);
-      scene.add(lamp);
-
-      const light = new THREE.PointLight(0xffdd88, 0.7, 22);
-      light.position.set(x, 6, z);
-      scene.add(light);
-    }
-  }
-}
-
-// ---------- SALONS ----------
-function createSalon(position, type, name) {
-  const g = new THREE.Group();
-
-  const bodyColor = type === 'national' ? 0x1e5aa8 : 0x2e8b57;
-  const accentColor = type === 'national' ? 0x4a90e2 : 0x4caf50;
-
-  // Building base
-  const base = new THREE.Mesh(
-    new THREE.BoxGeometry(22, 6, 16),
-    mat(0x2a2a2e, 0.8, 0.15)
-  );
-  base.position.y = 3;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  g.add(base);
-
-  // Roof
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(23.5, 0.6, 17.5),
-    mat(bodyColor, 0.5, 0.3)
-  );
-  roof.position.y = 6.3;
-  g.add(roof);
-
-  // Sign board
-  const signMat = emissiveMat(accentColor, 1.1);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(18, 1.4, 0.3), signMat);
-  sign.position.set(0, 7.5, 8.5);
-  g.add(sign);
-
-  const signText = makeTextSprite(name, { fontSize: 64, color: '#ffffff', bgColor: 'rgba(0,0,0,0)' });
-  signText.position.set(0, 7.5, 8.7);
-  signText.scale.set(16, 1.4, 1);
-  g.add(signText);
-
-  // GLASS FRONT — big transparent facade
-  const glassMatFront = new THREE.MeshPhysicalMaterial({
-    color: 0x8fc7db,
-    metalness: 0.15,
-    roughness: 0.05,
-    transmission: 0.92,
-    thickness: 0.08,
+  const seaMat = new THREE.MeshStandardMaterial({
+    color: 0x0e5b8c,
+    roughness: 0.18,
+    metalness: 0.35,
     transparent: true,
-    opacity: 0.75,
-    envMapIntensity: 1.5,
-    side: THREE.DoubleSide
+    opacity: 0.94
   });
-  const frontGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 5.2),
-    glassMatFront
-  );
-  frontGlass.position.set(0, 3, 8.05);
-  g.add(frontGlass);
+  seaMesh = new THREE.Mesh(seaGeo, seaMat);
+  seaMesh.position.y = -1.4;
+  seaMesh.receiveShadow = true;
+  scene.add(seaMesh);
 
-  // Side glass (left/right)
-  for (const sx of [-1, 1]) {
-    const sg = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, 5.2),
-      glassMatFront
+  // Qirg‘oq bo‘yi sayoz suv / ko‘pik halqasi
+  const shoreShape = makeIslandShape(1.045);
+  const shoreGeo = new THREE.ShapeGeometry(shoreShape);
+  shoreGeo.rotateX(-Math.PI / 2);
+  const shoreMat = new THREE.MeshBasicMaterial({
+    color: 0x7fd4f0, transparent: true, opacity: 0.55, depthWrite: false
+  });
+  const shore = new THREE.Mesh(shoreGeo, shoreMat);
+  shore.position.y = -1.15;
+  scene.add(shore);
+}
+
+// =========================================================
+// OROL (Hilol quruqligi — qizil chiziq ichi)
+// =========================================================
+function makeIslandShape(scale = 1) {
+  const pts = ISLAND_UV.map(([u, v]) => {
+    const [x, , z] = uvXZ(0.5 + (u - 0.5) * scale, 0.5 + (v - 0.5) * scale);
+    return new THREE.Vector2(x, z);
+  });
+  const curve = new THREE.SplineCurve(pts);
+  const smooth = curve.getPoints(120);
+  const shape = new THREE.Shape();
+  shape.moveTo(smooth[0].x, smooth[0].y);
+  for (let i = 1; i < smooth.length; i++) shape.lineTo(smooth[i].x, smooth[i].y);
+  shape.closePath();
+  return shape;
+}
+
+function buildIsland() {
+  // Quruqlik qatlami (ExtrudeGeometry pastga)
+  const shape = makeIslandShape(1.0);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 4,
+    bevelEnabled: false,
+    curveSegments: 6
+  });
+  geo.rotateX(Math.PI / 2); // shape XY -> XZ, extrude pastga (-Y)
+
+  const landMat = new THREE.MeshStandardMaterial({
+    color: 0xcfc3a4, // qumli / ochiq tuproq
+    roughness: 0.95
+  });
+  const land = new THREE.Mesh(geo, landMat);
+  land.position.y = 0;
+  land.receiveShadow = true;
+  land.castShadow = true;
+  scene.add(land);
+
+  // Yashil maysa ustki qatlam (ichki hududlar)
+  const grassShape = makeIslandShape(0.995);
+  const grassGeo = new THREE.ShapeGeometry(grassShape, 6);
+  grassGeo.rotateX(-Math.PI / 2);
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x8fb56b, roughness: 0.95 });
+  const grass = new THREE.Mesh(grassGeo, grassMat);
+  grass.position.y = 0.02;
+  grass.receiveShadow = true;
+  scene.add(grass);
+}
+
+// =========================================================
+// ZONALAR, DALALAR, DARYO, YO‘LLAR
+// =========================================================
+function buildZonesAndRoads() {
+  // --- Yashil dalalar (rasmdagi och-yashil joylar) ---
+  const fields = [
+    { u:0.17, v:0.20, w:0.25, h:0.22, color:0x9ccf7a }, // shimoli-g‘arbiy dala
+    { u:0.60, v:0.54, w:0.28, h:0.18, color:0x9ccf7a }, // sharqiy dala
+    { u:0.30, v:0.80, w:0.18, h:0.10, color:0x94c471 }  // janubiy yashillik
+  ];
+  fields.forEach(f => {
+    const [x, , z] = uvXZ(f.u, f.v);
+    const w = f.w * WORLD, h = f.h * WORLD;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat(f.color, 0.95, 0.0));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.035, z);
+    m.receiveShadow = true;
+    scene.add(m);
+  });
+
+  // --- Urban / mahalla hududi (och kulrang-oq) ---
+  const urbanPatches = [
+    { u:0.32, v:0.57, w:0.27, h:0.38 }, // g‘arbiy mahalla bloklari
+    { u:0.55, v:0.30, w:0.20, h:0.36 }  // shimoliy-sharqiy bloklar
+  ];
+  urbanPatches.forEach(p => {
+    const [x, , z] = uvXZ(p.u, p.v);
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.w * WORLD, p.h * WORLD),
+      mat(0xdcdbd5, 0.9, 0.02)
     );
-    sg.position.set(sx * 11.05, 3, 0);
-    sg.rotation.y = sx * -Math.PI / 2;
-    g.add(sg);
-  }
-
-  // Glass frame bars
-  const frameMat = mat(0x1a1a1e, 0.6, 0.5);
-  for (const x of [-10, -5, 0, 5, 10]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 5.4, 0.25), frameMat);
-    bar.position.set(x, 3, 8.15);
-    g.add(bar);
-  }
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.3, 0.3), frameMat);
-  topBar.position.set(0, 5.6, 8.15);
-  g.add(topBar);
-  const botBar = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.3, 0.3), frameMat);
-  botBar.position.set(0, 0.5, 8.15);
-  g.add(botBar);
-
-  // Interior lights
-  const interiorLight1 = new THREE.PointLight(
-    type === 'national' ? 0x66aaff : 0x66ff99, 1.8, 28
-  );
-  interiorLight1.position.set(0, 5, 0);
-  g.add(interiorLight1);
-
-  // Sample vehicles inside (display cars)
-  const displayCar1 = buildSmallCar(type === 'national' ? 0xe8e8e8 : 0x2e8b57);
-  displayCar1.position.set(-5, 0.2, 2);
-  displayCar1.rotation.y = 0.3;
-  g.add(displayCar1);
-
-  const displayCar2 = buildSmallCar(type === 'national' ? 0x263f70 : 0xffffff);
-  displayCar2.position.set(5, 0.2, 2);
-  displayCar2.rotation.y = -0.3;
-  g.add(displayCar2);
-
-  // Floor
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 14),
-    mat(0xcfd3d6, 0.4, 0.3)
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0.1;
-  g.add(floor);
-
-  g.position.copy(position);
-  scene.add(g);
-
-  salons.push({
-    group: g,
-    position: position.clone(),
-    type,
-    name,
-    radius: 26
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.03, z);
+    m.receiveShadow = true;
+    scene.add(m);
   });
+
+  // --- Kashkadarya daryosi (janubda) ---
+  const riverPts = [
+    uv(0.86, 0.68), uv(0.79, 0.79), uv(0.68, 0.87),
+    uv(0.55, 0.91), uv(0.42, 0.90), uv(0.30, 0.85)
+  ];
+  const riverMat = new THREE.MeshStandardMaterial({
+    color: 0x3ca4d8, roughness: 0.15, metalness: 0.3,
+    emissive: 0x0a2a3a, emissiveIntensity: 0.3
+  });
+  for (let i = 0; i < riverPts.length - 1; i++) {
+    const a = riverPts[i], b = riverPts[i + 1];
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const len = a.distanceTo(b);
+    const seg = new THREE.Mesh(new THREE.PlaneGeometry(len + 4, 10), riverMat);
+    seg.rotation.x = -Math.PI / 2;
+    seg.rotation.z = -Math.atan2(b.z - a.z, b.x - a.x);
+    seg.position.set(mid.x, 0.06, mid.z);
+    scene.add(seg);
+  }
+
+  // --- Asosiy yo‘l (shimol-janub umurtqasi) ---
+  const mainRoadPts = [
+    uv(0.50, 0.095), uv(0.485, 0.18), uv(0.47, 0.28),
+    uv(0.455, 0.42), uv(0.45, 0.56), uv(0.445, 0.72),
+    uv(0.44, 0.86)
+  ];
+  drawRoadPath(mainRoadPts, 10);
+
+  // --- Bekobodga shoxobcha yo‘l ---
+  const branchPts = [uv(0.475, 0.25), uv(0.56, 0.30), uv(0.67, 0.36)];
+  drawRoadPath(branchPts, 7);
+
+  // --- G‘arbiy mahalla to‘r yo‘llari ---
+  const gridX = [0.20, 0.26, 0.32, 0.38, 0.44];
+  for (const u of gridX) {
+    drawRoadPath([uv(u, 0.39), uv(u, 0.78)], 5);
+  }
+  const gridV = [0.42, 0.50, 0.58, 0.66, 0.74, 0.80];
+  for (const v of gridV) {
+    drawRoadPath([uv(0.19, v), uv(0.45, v)], 5);
+  }
+
+  // --- Shimoliy-sharqiy mahalla to‘rlari ---
+  for (const u of [0.48, 0.53, 0.58, 0.63]) {
+    drawRoadPath([uv(u, 0.12), uv(u, 0.46)], 4.5);
+  }
+  for (const v of [0.16, 0.24, 0.32, 0.40]) {
+    drawRoadPath([uv(0.46, v), uv(0.66, v)], 4.5);
+  }
+
+  // --- Qirg‘oq bo‘yi aylanma yo‘l (qizil chiziqdan ichkarida) ---
+  const coastPts = ISLAND_UV.map(([u, v]) => {
+    const c = uv(0.5, 0.5);
+    const p = uv(u, v);
+    return p.lerp(c, 0.10);
+  });
+  drawRoadPath([...coastPts, coastPts[0]], 6);
+}
+
+function drawRoadPath(points, width = 8) {
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.88 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2 });
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const len = a.distanceTo(b);
+    const ang = -Math.atan2(b.z - a.z, b.x - a.x);
+
+    const seg = new THREE.Mesh(new THREE.PlaneGeometry(len + width * 0.4, width), roadMat);
+    seg.rotation.x = -Math.PI / 2;
+    seg.rotation.z = ang;
+    seg.position.set(mid.x, 0.05, mid.z);
+    seg.receiveShadow = true;
+    scene.add(seg);
+
+    // markaziy chiziq (kichik)
+    if (width >= 8) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.35, 0.35), lineMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.rotation.z = ang;
+      dash.position.set(mid.x, 0.055, mid.z);
+      scene.add(dash);
+    }
+  }
+}
+
+// =========================================================
+// LANDMARKLAR (rasmdagi nomlar)
+// =========================================================
+function buildLandmarks() {
+  LANDMARKS.forEach(lm => {
+    const p = uv(lm.u, lm.v);
+    let group;
+
+    if (lm.type === 'mosque') group = createMosque();
+    else if (lm.type === 'market') group = createMarket();
+    else if (lm.type === 'school') group = createSchool();
+    else if (lm.type === 'warehouse') group = createWarehouse();
+    else if (lm.type === 'mahalla') group = createMahallaSign();
+    else group = createShop();
+
+    group.position.set(p.x, 0, p.z);
+    scene.add(group);
+
+    // Suzuvchi yozuv (3D label)
+    const label = makeTextSprite(`${lm.icon} ${lm.name}`, {
+      fontSize: 44, color: '#ffffff', bgColor: 'rgba(10,20,35,0.72)'
+    });
+    label.position.set(p.x, 13, p.z);
+    label.scale.set(22, 4.2, 1);
+    scene.add(label);
+  });
+}
+
+function createMosque() {
+  const g = new THREE.Group();
+  const wall = mat(0xf2ead7, 0.85, 0.05);
+  const domeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2fa8a0, metalness: 0.5, roughness: 0.2, clearcoat: 0.8
+  });
+
+  // Asosiy bino
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 18), wall);
+  hall.position.y = 3.5; hall.castShadow = true; hall.receiveShadow = true;
+  g.add(hall);
+
+  // Gumbaz
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(6, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+  dome.position.y = 7;
+  dome.castShadow = true;
+  g.add(dome);
+
+  const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.3, 1.2, 16), wall);
+  domeBase.position.y = 7.2;
+  g.add(domeBase);
+
+  // 2 ta minoralar
+  for (const sx of [-9.5, 9.5]) {
+    const minaret = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 18, 10), wall);
+    minaret.position.set(sx, 9, 0);
+    minaret.castShadow = true;
+    g.add(minaret);
+
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.5, 10), domeMat);
+    cap.position.set(sx, 19.5, 0);
+    g.add(cap);
+  }
+
+  // Kirish peshtog‘i
+  const arch = new THREE.Mesh(new THREE.BoxGeometry(6, 8, 1.5), wall);
+  arch.position.set(0, 4, 9.2);
+  g.add(arch);
 
   return g;
 }
 
-// Small simplified car for dealership display
-function buildSmallCar(color) {
+function createMarket() {
   const g = new THREE.Group();
-  const paint = carPaint(color);
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.7, 0.6, 3.8),
-    paint
-  );
-  body.position.y = 0.6;
-  body.castShadow = true;
-  g.add(body);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(24, 0.8, 16), mat(0x1e6fa8, 0.5, 0.3));
+  roof.position.y = 6;
+  roof.castShadow = true;
+  g.add(roof);
 
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 0.5, 1.8),
-    paint
-  );
-  cabin.position.set(0, 1.1, -0.2);
-  cabin.castShadow = true;
-  g.add(cabin);
+  const roofStripe = new THREE.Mesh(new THREE.BoxGeometry(24.3, 0.4, 16.3), emissiveMat(0x4fc3f7, 0.8));
+  roofStripe.position.y = 5.6;
+  g.add(roofStripe);
 
-  const win = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 0.4, 1.6),
-    glassMat()
-  );
-  win.position.set(0, 1.15, -0.2);
-  g.add(win);
+  const pillarMat = mat(0xdddddd, 0.5, 0.4);
+  for (const sx of [-11, -5.5, 0, 5.5, 11]) {
+    for (const sz of [-7, 7]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.6, 0.6), pillarMat);
+      p.position.set(sx, 2.8, sz);
+      p.castShadow = true;
+      g.add(p);
+    }
+  }
 
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const w = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16),
-        mat(0x0a0a0a, 0.9, 0.05)
-      );
-      w.rotation.z = Math.PI / 2;
-      w.position.set(sx * 0.85, 0.3, sz * 1.3);
+  // Rastalar
+  const stallColors = [0xd9534f, 0xf0ad4e, 0x5cb85c, 0x5bc0de, 0x9b59b6];
+  for (let i = 0; i < 5; i++) {
+    const stall = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 1.3, 2.2),
+      mat(stallColors[i], 0.8, 0.1)
+    );
+    stall.position.set(-8 + i * 4, 0.9, 0);
+    stall.castShadow = true;
+    g.add(stall);
+  }
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), mat(0xcfd3d6, 0.7, 0.1));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.08;
+  g.add(floor);
+
+  return g;
+}
+
+function createSchool() {
+  const g = new THREE.Group();
+  const body = mat(0xd9c7a3, 0.85, 0.05);
+  const main = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 12), body);
+  main.position.y = 5; main.castShadow = true; main.receiveShadow = true;
+  g.add(main);
+
+  // Qanotlar
+  for (const sx of [-13, 13]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(6, 7, 10), body);
+    wing.position.set(sx, 3.5, 1);
+    wing.castShadow = true;
+    g.add(wing);
+  }
+
+  // Derazalar (emissiv)
+  const winMat = emissiveMat(0xffe08a, 0.6);
+  for (let i = -2; i <= 2; i++) {
+    for (let j = 1; j <= 2; j++) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.6), winMat);
+      w.position.set(i * 4, j * 3.5, 6.05);
       g.add(w);
     }
   }
   return g;
 }
 
-function buildSalons() {
-  // National salon — right side of road
-  createSalon(new THREE.Vector3(38, 0, 32), 'national', 'MILLIY AVTOSALON');
-  // Electric salon — left side
-  createSalon(new THREE.Vector3(-38, 0, 32), 'electric', 'ELEKTR / GIBRID');
-  // Another national salon deeper
-  createSalon(new THREE.Vector3(38, 0, -110), 'national', 'MILLIY AVTOSALON 2');
-}
-
-// ---------- FUEL STATIONS ----------
-function buildFuelStations() {
-  const stations = [
-    { x: 38, z: -60, type: 'petrol', label: 'BENZIN' },
-    { x: -38, z: -60, type: 'methane', label: 'METAN' },
-    { x: 0, z: -140, type: 'electric', label: 'ELEKTR' },
-    { x: 80, z: -20, type: 'methane', label: 'METAN' },
-    { x: -80, z: -20, type: 'petrol', label: 'BENZIN' }
-  ];
-  stations.forEach(s => createFuelStation(s.x, s.z, s.type, s.label));
-}
-
-function createFuelStation(x, z, type, label) {
+function createWarehouse() {
   const g = new THREE.Group();
-  const colors = {
-    petrol: 0xd32f2f,
-    methane: 0x2e7d32,
-    electric: 0x1565c0
-  };
-  const c = colors[type] || 0x888888;
+  const wall = mat(0xb0b8c0, 0.7, 0.25);
+  const roof = mat(0x2b6cb0, 0.5, 0.35);
 
-  // Canopy
-  const canopyTop = new THREE.Mesh(
-    new THREE.BoxGeometry(14, 0.4, 10),
-    mat(0x222226, 0.6, 0.4)
-  );
-  canopyTop.position.y = 5;
-  canopyTop.castShadow = true;
-  g.add(canopyTop);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 14), wall);
+  body.position.y = 4; body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
 
-  const canopyStripe = new THREE.Mesh(
-    new THREE.BoxGeometry(14.2, 0.25, 10.2),
-    emissiveMat(c, 1.0)
-  );
-  canopyStripe.position.y = 4.8;
-  g.add(canopyStripe);
+  const roofM = new THREE.Mesh(new THREE.BoxGeometry(21, 0.8, 15), roof);
+  roofM.position.y = 8.3;
+  g.add(roofM);
 
-  // Pillars
-  for (const sx of [-6, 6]) {
-    for (const sz of [-4, 4]) {
-      const p = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.3, 0.3, 5, 8),
-        mat(0x333338, 0.5, 0.5)
-      );
-      p.position.set(sx, 2.5, sz);
-      p.castShadow = true;
-      g.add(p);
+  // Qurilish materiallari (g‘isht uyumlari, quvurlar)
+  const brickMat = mat(0xb5523b, 0.9, 0);
+  for (let i = 0; i < 3; i++) {
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 2), brickMat);
+    stack.position.set(-7 + i * 4, 0.8, 9);
+    stack.castShadow = true;
+    g.add(stack);
+  }
+  const pipeMat = mat(0x888888, 0.4, 0.8);
+  for (let i = 0; i < 4; i++) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 8, 10), pipeMat);
+    pipe.rotation.z = Math.PI / 2;
+    pipe.position.set(7, 0.5 + Math.floor(i / 2) * 0.9, 8 + (i % 2) * 1.1);
+    g.add(pipe);
+  }
+  return g;
+}
+
+function createMahallaSign() {
+  const g = new THREE.Group();
+  // Kichik mahalla uylari klasteri
+  for (let i = 0; i < 5; i++) {
+    const h = createHouse((i % 3) * 0.2 + 0.1);
+    h.position.set((i - 2) * 7, 0, (i % 2) * 6);
+    g.add(h);
+  }
+  return g;
+}
+
+function createShop() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 7), mat(0xe6e2d8, 0.85, 0.05));
+  body.position.y = 2; body.castShadow = true;
+  g.add(body);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 0.3), emissiveMat(0x4fc3f7, 1.0));
+  sign.position.set(0, 4.4, 3.6);
+  g.add(sign);
+  return g;
+}
+
+// =========================================================
+// MAHALLA UYLARI (barcha bloklarda — InstancedMesh)
+// =========================================================
+function createHouse(roofTint = 0) {
+  const g = new THREE.Group();
+  const wallMat = mat(0xe8e0cf, 0.88, 0.03);
+  const roofColors = [0x8a6d52, 0x7a5c45, 0x9a7b5a, 0x6e7f8a];
+  const roofMat = mat(roofColors[Math.floor(roofTint * roofColors.length) % roofColors.length], 0.85, 0.1);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.2, 5.5), wallMat);
+  body.position.y = 1.6;
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 1.8, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 4.1;
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Eshik/deraza detali
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.1), emissiveMat(0xffe08a, 0.35));
+  win.position.set(0, 1.9, 2.78);
+  g.add(win);
+
+  return g;
+}
+
+function buildMahallaHouses() {
+  // Uylar joylashadigan bloklarni generatsiya qilish
+  const housePositions = [];
+
+  // G‘arbiy mahalla (u: 0.20..0.43, v: 0.41..0.78)
+  for (let u = 0.21; u <= 0.42; u += 0.045) {
+    for (let v = 0.43; v <= 0.77; v += 0.055) {
+      // Landmarklarga yaqin joyni bo‘sh qoldirish
+      if (isNearLandmark(u, v, 0.055)) continue;
+      // Yo‘l kesishmalarini bo‘sh qoldirish
+      if (isOnGridRoad(u, v)) continue;
+      housePositions.push([u + (Math.random() - 0.5) * 0.012, v + (Math.random() - 0.5) * 0.012]);
     }
   }
 
-  // Pumps
-  for (const px of [-4, 4]) {
-    const pump = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 2.4, 0.8),
-      mat(0xeeeeee, 0.5, 0.2)
-    );
-    pump.position.set(px, 1.2, 0);
-    pump.castShadow = true;
-    g.add(pump);
-
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.9, 0.6),
-      emissiveMat(c, 1.2)
-    );
-    screen.position.set(px, 1.8, 0.41);
-    g.add(screen);
-
-    const screen2 = screen.clone();
-    screen2.position.z = -0.41;
-    screen2.rotation.y = Math.PI;
-    g.add(screen2);
+  // Shimoliy-sharqiy mahalla (u: 0.46..0.65, v: 0.13..0.45)
+  for (let u = 0.47; u <= 0.64; u += 0.048) {
+    for (let v = 0.14; v <= 0.44; v += 0.058) {
+      if (isNearLandmark(u, v, 0.055)) continue;
+      if (isOnGridRoad(u, v)) continue;
+      housePositions.push([u + (Math.random() - 0.5) * 0.012, v + (Math.random() - 0.5) * 0.012]);
+    }
   }
 
-  // Light
-  const light = new THREE.PointLight(c, 2.2, 24);
-  light.position.set(0, 5, 0);
-  g.add(light);
-  g.userData.light = light;
+  // Bekobod mahallasi atrofi
+  for (let i = 0; i < 12; i++) {
+    const u = 0.66 + Math.random() * 0.12;
+    const v = 0.14 + Math.random() * 0.12;
+    housePositions.push([u, v]);
+  }
 
-  // Sign
-  const sign = makeTextSprite(label, { fontSize: 64, color: '#ffffff' });
-  sign.position.set(0, 6.5, 0);
-  sign.scale.set(9, 1.5, 1);
+  // Ko‘plab uylar: har birini alohida group qilib qo‘shish (draw call optimallashtirilgan: 3 ta InstancedMesh)
+  const wallGeo = new THREE.BoxGeometry(6, 3.2, 5.5);
+  const roofGeo = new THREE.ConeGeometry(4.8, 1.8, 4);
+  const winGeo = new THREE.PlaneGeometry(1.2, 1.1);
+
+  const wallInst = new THREE.InstancedMesh(wallGeo, mat(0xe8e0cf, 0.88, 0.03), housePositions.length);
+  const roofInst = new THREE.InstancedMesh(roofGeo, mat(0x8a6d52, 0.85, 0.1), housePositions.length);
+  const winInst = new THREE.InstancedMesh(winGeo, emissiveMat(0xffe08a, 0.35), housePositions.length);
+
+  wallInst.castShadow = true; wallInst.receiveShadow = true;
+  roofInst.castShadow = true;
+
+  const dummy = new THREE.Object3D();
+  housePositions.forEach(([u, v], i) => {
+    const [x, , z] = uvXZ(u, v);
+
+    dummy.position.set(x, 1.6, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    wallInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, 4.1, z);
+    dummy.rotation.set(0, Math.PI / 4, 0);
+    dummy.updateMatrix();
+    roofInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, 1.9, z + 2.78);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    winInst.setMatrixAt(i, dummy.matrix);
+  });
+
+  scene.add(wallInst, roofInst, winInst);
+}
+
+function isNearLandmark(u, v, r) {
+  for (const lm of LANDMARKS) {
+    if (Math.hypot(u - lm.u, v - lm.v) < r) return true;
+  }
+  return false;
+}
+
+function isOnGridRoad(u, v) {
+  // Asosiy yo‘l yaqinida
+  if (Math.abs(u - 0.465) < 0.025) return true;
+  // G‘arbiy grid chiziqlari
+  for (const gu of [0.20, 0.26, 0.32, 0.38, 0.44]) {
+    if (Math.abs(u - gu) < 0.016) return true;
+  }
+  for (const gv of [0.42, 0.50, 0.58, 0.66, 0.74, 0.80]) {
+    if (Math.abs(v - gv) < 0.017) return true;
+  }
+  // Shimoliy-sharqiy grid
+  for (const gu of [0.48, 0.53, 0.58, 0.63]) {
+    if (Math.abs(u - gu) < 0.015) return true;
+  }
+  for (const gv of [0.16, 0.24, 0.32, 0.40]) {
+    if (Math.abs(v - gv) < 0.016) return true;
+  }
+  return false;
+}
+
+// =========================================================
+// DARAXTLAR VA CHIROQLAR
+// =========================================================
+function buildTreesAndLamps() {
+  // Dalalarda va qirg‘oq bo‘yida daraxtlar
+  const treePos = [
+    [0.16, 0.22], [0.22, 0.16], [0.30, 0.22], [0.14, 0.30],
+    [0.26, 0.26], [0.65, 0.55], [0.75, 0.58], [0.80, 0.64],
+    [0.68, 0.66], [0.25, 0.84], [0.35, 0.84], [0.50, 0.87],
+    [0.20, 0.72], [0.75, 0.45], [0.82, 0.32], [0.30, 0.30]
+  ];
+  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 3.2, 6);
+  const leafGeo = new THREE.ConeGeometry(2.6, 6.5, 7);
+
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, mat(0x6b4423, 0.95, 0), treePos.length);
+  const leafInst = new THREE.InstancedMesh(leafGeo, mat(0x3f7a3f, 0.9, 0.05), treePos.length);
+  trunkInst.castShadow = true; leafInst.castShadow = true;
+
+  const dummy = new THREE.Object3D();
+  treePos.forEach(([u, v], i) => {
+    const [x, , z] = uvXZ(u, v);
+    dummy.position.set(x, 1.6, z);
+    dummy.updateMatrix(); trunkInst.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, 6, z);
+    dummy.updateMatrix(); leafInst.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(trunkInst, leafInst);
+
+  // Ko‘cha chiroqlari (emissiv, PointLight yo‘q — performance)
+  const lampUV = [];
+  // Asosiy yo‘l bo‘ylab
+  for (let v = 0.12; v <= 0.86; v += 0.09) {
+    lampUV.push([0.445, v]);
+    lampUV.push([0.485, v]);
+  }
+  // G‘arbiy blok yo‘llari bo‘ylab
+  for (let v = 0.44; v <= 0.78; v += 0.12) {
+    lampUV.push([0.26, v]);
+    lampUV.push([0.38, v]);
+  }
+
+  const poleGeo = new THREE.CylinderGeometry(0.15, 0.2, 7, 6);
+  const bulbGeo = new THREE.SphereGeometry(0.45, 8, 8);
+  const poleInst = new THREE.InstancedMesh(poleGeo, SHARED.lampOff, lampUV.length);
+  const bulbInst = new THREE.InstancedMesh(bulbGeo, SHARED.lampOn, lampUV.length);
+
+  lampUV.forEach(([u, v], i) => {
+    const [x, , z] = uvXZ(u, v);
+    dummy.position.set(x, 3.5, z);
+    dummy.updateMatrix(); poleInst.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, 7.2, z);
+    dummy.updateMatrix(); bulbInst.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(poleInst, bulbInst);
+}
+
+// =========================================================
+// AVTOSALONLAR (oynali, ichida mashinalar)
+// =========================================================
+function buildSalons() {
+  createSalon(uv(0.22, 0.52), 'national', 'MILLIY AVTOSALON');
+  createSalon(uv(0.72, 0.50), 'electric', 'ELEKTR / GIBRID SALON');
+  createSalon(uv(0.55, 0.28), 'national', 'MILLIY AVTOSALON 2');
+}
+
+function createSalon(position, type, name) {
+  const g = new THREE.Group();
+  const bodyColor = type === 'national' ? 0x1e5aa8 : 0x2e8b57;
+  const accentColor = type === 'national' ? 0x4a90e2 : 0x4caf50;
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 17), mat(0x2a2a2e, 0.8, 0.15));
+  base.position.y = 3.5; base.castShadow = true; base.receiveShadow = true;
+  g.add(base);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(25.5, 0.7, 18.5), mat(bodyColor, 0.5, 0.3));
+  roof.position.y = 7.3;
+  g.add(roof);
+
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(20, 1.6, 0.35), emissiveMat(accentColor, 1.1));
+  sign.position.set(0, 8.6, 9);
   g.add(sign);
 
-  // Ground concrete pad
-  const pad = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 12),
-    mat(0x56565a, 0.85, 0.05)
-  );
-  pad.rotation.x = -Math.PI / 2;
-  pad.position.y = 0.04;
-  g.add(pad);
+  const signText = makeTextSprite(name, { fontSize: 56, color: '#fff', bgColor: 'rgba(0,0,0,0)' });
+  signText.position.set(0, 8.6, 9.25);
+  signText.scale.set(18, 1.6, 1);
+  g.add(signText);
+
+  // Katta shisha fasad (haqiqiy oynali salon)
+  const glassFrontMat = new THREE.MeshPhysicalMaterial({
+    color: 0x8fc7db, metalness: 0.15, roughness: 0.04,
+    transparent: true, opacity: 0.62, side: THREE.DoubleSide,
+    clearcoat: 1, clearcoatRoughness: 0.05
+  });
+
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(22, 6), glassFrontMat);
+  front.position.set(0, 3.4, 8.55);
+  g.add(front);
+
+  for (const sx of [-1, 1]) {
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(15, 6), glassFrontMat);
+    sg.position.set(sx * 12.05, 3.4, 0);
+    sg.rotation.y = sx * -Math.PI / 2;
+    g.add(sg);
+  }
+
+  // Shisha ramkalari
+  const frameMat = mat(0x18181c, 0.5, 0.6);
+  for (const x of [-11, -5.5, 0, 5.5, 11]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6.2, 0.3), frameMat);
+    bar.position.set(x, 3.4, 8.7);
+    g.add(bar);
+  }
+
+  // Ichki zamin va ko‘rgazma mashinalari
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 15), mat(0xd5d8dc, 0.35, 0.35));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.15;
+  g.add(floor);
+
+  const c1 = buildDisplayCar(type === 'national' ? 0xe8e8e8 : 0x2e8b57);
+  c1.position.set(-6, 0.25, 2.5); c1.rotation.y = 0.4;
+  g.add(c1);
+
+  const c2 = buildDisplayCar(type === 'national' ? 0x263f70 : 0xffffff);
+  c2.position.set(6, 0.25, 2.5); c2.rotation.y = -0.4;
+  g.add(c2);
+
+  g.position.copy(position);
+  scene.add(g);
+
+  salons.push({ group: g, position: position.clone(), type, name, radius: 27 });
+}
+
+function buildDisplayCar(color) {
+  const g = new THREE.Group();
+  const paint = carPaint(color);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 3.8), paint);
+  body.position.y = 0.6; body.castShadow = true; g.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.8), paint);
+  cabin.position.set(0, 1.1, -0.2); cabin.castShadow = true; g.add(cabin);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.4, 1.6), SHARED.glass);
+  win.position.set(0, 1.15, -0.2); g.add(win);
+  const wGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const w = new THREE.Mesh(wGeo, SHARED.tire);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(sx * 0.85, 0.3, sz * 1.3);
+    g.add(w);
+  }
+  return g;
+}
+
+// =========================================================
+// ZAPRAVKALAR (Benzin, Metan, Elektr)
+// =========================================================
+function buildFuelStations() {
+  [
+    { u:0.50, v:0.62, type:'petrol', label:'BENZIN' },
+    { u:0.30, v:0.66, type:'methane', label:'METAN' },
+    { u:0.61, v:0.42, type:'methane', label:'METAN' },
+    { u:0.44, v:0.20, type:'electric', label:'ELEKTR' },
+    { u:0.74, v:0.66, type:'petrol', label:'BENZIN' }
+  ].forEach(s => createFuelStation(s.u, s.v, s.type, s.label));
+}
+
+function createFuelStation(u, v, type, label) {
+  const [x, , z] = uvXZ(u, v);
+  const g = new THREE.Group();
+  const colors = { petrol: 0xd32f2f, methane: 0x2e7d32, electric: 0x1565c0 };
+  const c = colors[type] || 0x888888;
+
+  const canopyTop = new THREE.Mesh(new THREE.BoxGeometry(14, 0.4, 10), mat(0x222226, 0.6, 0.4));
+  canopyTop.position.y = 5.2; canopyTop.castShadow = true; g.add(canopyTop);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.28, 10.2), emissiveMat(c, 1.0));
+  stripe.position.y = 5.0; g.add(stripe);
+
+  const pilGeo = new THREE.CylinderGeometry(0.3, 0.3, 5, 6);
+  for (const sx of [-6, 6]) for (const sz of [-4, 4]) {
+    const p = new THREE.Mesh(pilGeo, SHARED.lampOff);
+    p.position.set(sx, 2.5, sz); p.castShadow = true; g.add(p);
+  }
+
+  const pumpGeo = new THREE.BoxGeometry(1.2, 2.5, 0.85);
+  const screenGeo = new THREE.PlaneGeometry(0.9, 0.6);
+  const screenMat = emissiveMat(c, 1.2);
+  for (const px of [-4, 4]) {
+    const p = new THREE.Mesh(pumpGeo, mat(0xeeeeee, 0.5, 0.2));
+    p.position.set(px, 1.25, 0); p.castShadow = true; g.add(p);
+    const s1 = new THREE.Mesh(screenGeo, screenMat);
+    s1.position.set(px, 1.85, 0.43); g.add(s1);
+    const s2 = s1.clone(); s2.position.z = -0.43; s2.rotation.y = Math.PI; g.add(s2);
+  }
+
+  const sign = makeTextSprite(label, { fontSize: 64, color: '#fff', bgColor: 'rgba(0,0,0,0.55)' });
+  sign.position.set(0, 6.8, 0);
+  sign.scale.set(9, 1.6, 1);
+  g.add(sign);
+
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), mat(0x56565a, 0.85, 0.05));
+  pad.rotation.x = -Math.PI / 2; pad.position.y = 0.07; g.add(pad);
 
   g.position.set(x, 0, z);
   scene.add(g);
 
   fuelStations.push({
-    group: g,
-    position: new THREE.Vector3(x, 0, z),
-    type,
-    label,
-    radius: 14,
-    open: true,
-    light
+    group: g, position: new THREE.Vector3(x, 0, z),
+    type, label, radius: 15, open: true
   });
 }
 
-// ---------- SNOW KIDS ----------
+// =========================================================
+// DENGIZDAGI KEMALAR (qizil chiziqdan tashqarida)
+// =========================================================
+function buildBoats() {
+  const boatConfigs = [
+    { u:0.04, v:0.35, angle:0.4, color:0xc0392b },
+    { u:0.94, v:0.55, angle:-0.8, color:0x2980b9 },
+    { u:0.55, v:0.03, angle:0.1, color:0xf39c12 },
+    { u:0.88, v:0.90, angle:2.2, color:0x8e44ad },
+    { u:0.12, v:0.85, angle:1.1, color:0x27ae60 }
+  ];
+  boatConfigs.forEach(bc => {
+    const boat = createBoat(bc.color);
+    const [x, , z] = uvXZ(bc.u, bc.v);
+    boat.position.set(x, -1.0, z);
+    boat.rotation.y = bc.angle;
+    scene.add(boat);
+    boats.push({ group: boat, baseU: bc.u, baseV: bc.v, phase: Math.random() * 6 });
+  });
+}
+
+function createBoat(color) {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.2, 8.5),
+    mat(color, 0.6, 0.2)
+  );
+  hull.position.y = 0.6; hull.castShadow = true;
+  g.add(hull);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 1.6, 3.2),
+    mat(0xffffff, 0.7, 0.1)
+  );
+  cabin.position.set(0, 1.9, -1);
+  g.add(cabin);
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), mat(0xdddddd, 0.4, 0.8));
+  mast.position.set(0, 4.5, 0.5);
+  g.add(mast);
+
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), new THREE.MeshStandardMaterial({
+    color: 0xffffff, side: THREE.DoubleSide, roughness: 0.8
+  }));
+  sail.position.set(0, 4.2, 1.4);
+  sail.rotation.y = Math.PI / 2;
+  g.add(sail);
+
+  return g;
+}
+
+// =========================================================
+// QOR BOLALARI
+// =========================================================
 function buildSnowKids() {
   const positions = [
-    [16, 0, 22],
-    [-22, 0, 28],
-    [38, 0, -12],
-    [-38, 0, -25],
-    [8, 0, -40],
-    [-8, 0, 40]
+    [0.55, 0.58], [0.25, 0.58], [0.58, 0.35], [0.22, 0.72]
   ];
-  positions.forEach(([x, y, z], i) => {
+  positions.forEach(([u, v], i) => {
+    const [x, , z] = uvXZ(u, v);
     const kid = createKid(i);
-    kid.position.set(x, y, z);
-    kid.userData = {
-      basePos: new THREE.Vector3(x, y, z),
-      phase: i * 1.7,
-      snowball: kid.getObjectByName('snowball')
-    };
+    kid.position.set(x, 0, z);
+    kid.userData = { basePos: new THREE.Vector3(x, 0, z), phase: i * 1.7 };
     scene.add(kid);
     snowKids.push(kid);
   });
@@ -624,63 +1008,32 @@ function buildSnowKids() {
 
 function createKid(index) {
   const g = new THREE.Group();
-  const jacketColors = [0xd94f4f, 0x4f7fd9, 0xd9a84f, 0x4fd97f, 0xb04fd9, 0xd94f9b];
-  const jacketColor = jacketColors[index % jacketColors.length];
+  const jacketColors = [0xd94f4f, 0x4f7fd9, 0xd9a84f, 0x4fd97f];
+  const jacketMat = mat(jacketColors[index % jacketColors.length], 0.85, 0.05);
 
-  // Legs
+  const legGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.6, 6);
   for (const sx of [-0.12, 0.12]) {
-    const leg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.11, 0.6, 8),
-      mat(0x333333, 0.85, 0.05)
-    );
-    leg.position.set(sx, 0.3, 0);
-    leg.castShadow = true;
-    g.add(leg);
+    const leg = new THREE.Mesh(legGeo, SHARED.pants);
+    leg.position.set(sx, 0.3, 0); leg.castShadow = true; g.add(leg);
   }
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.75, 8), jacketMat);
+  body.position.y = 0.95; body.castShadow = true; g.add(body);
 
-  // Body
-  const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.28, 0.75, 10),
-    mat(jacketColor, 0.85, 0.05)
-  );
-  body.position.y = 0.95;
-  body.castShadow = true;
-  g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), SHARED.skin);
+  head.position.y = 1.55; head.castShadow = true; g.add(head);
 
-  // Head
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 14, 14),
-    mat(0xf2c9a0, 0.85, 0.05)
-  );
-  head.position.y = 1.55;
-  head.castShadow = true;
-  g.add(head);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.35, 8), jacketMat);
+  hat.position.y = 1.85; g.add(hat);
 
-  // Hat
-  const hat = new THREE.Mesh(
-    new THREE.ConeGeometry(0.22, 0.35, 12),
-    mat(jacketColor, 0.8, 0.05)
-  );
-  hat.position.y = 1.85;
-  g.add(hat);
-
-  // Arms
+  const armGeo = new THREE.CylinderGeometry(0.06, 0.07, 0.55, 6);
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.07, 0.55, 8),
-      mat(jacketColor, 0.85, 0.05)
-    );
+    const arm = new THREE.Mesh(armGeo, jacketMat);
     arm.position.set(sx * 0.3, 1.0, 0);
     arm.rotation.z = sx * 0.5;
-    arm.castShadow = true;
-    g.add(arm);
+    arm.castShadow = true; g.add(arm);
   }
 
-  // Snowball (held)
-  const snowball = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 12, 12),
-    mat(0xf0f8ff, 0.9, 0.0)
-  );
+  const snowball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), SHARED.snow);
   snowball.name = 'snowball';
   snowball.position.set(0.25, 1.15, 0.3);
   g.add(snowball);
@@ -688,21 +1041,19 @@ function createKid(index) {
   return g;
 }
 
-// ---------- MAIN CAR ----------
+// =========================================================
+// MASHINA MODELI
+// =========================================================
 function buildCar(def) {
   if (carGroup) {
     scene.remove(carGroup);
     carGroup.traverse(o => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-        else o.material.dispose();
-      }
+      if (o.material && !Object.values(SHARED).includes(o.material)) o.material.dispose();
     });
   }
 
   carGroup = createDetailedVehicle(def);
-  carGroup.position.set(0, 0, 0);
   scene.add(carGroup);
 
   vehicle.def = def;
@@ -716,411 +1067,323 @@ function buildCar(def) {
 function createDetailedVehicle(def) {
   const g = new THREE.Group();
   const paint = carPaint(def.color);
-  const glass = glassMat();
-  const trim = mat(0x101012, 0.9, 0.3);
-  const chrome = mat(0xdadada, 0.15, 1.0);
-  const tireMat = mat(0x0a0a0a, 0.95, 0.05);
-  const headLight = emissiveMat(0xfff6d6, 0.9);
-  const tailLight = emissiveMat(0xff2a2a, 0.7);
-
   const isHatch = def.type === 'hatch';
   const L = isHatch ? 3.7 : 4.4;
   const W = 1.78;
-  const H = isHatch ? 1.5 : 1.38;
 
-  // Lower body
-  const lower = new THREE.Mesh(
-    new THREE.BoxGeometry(W, 0.55, L),
-    paint
-  );
-  lower.position.y = 0.55;
-  lower.castShadow = true;
-  lower.receiveShadow = true;
-  g.add(lower);
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(W, 0.55, L), paint);
+  lower.position.y = 0.55; lower.castShadow = true; lower.receiveShadow = true; g.add(lower);
 
-  // Hood (front) — lower + slightly forward
-  const hood = new THREE.Mesh(
-    new THREE.BoxGeometry(W * 0.96, 0.15, L * 0.32),
-    paint
-  );
-  hood.position.set(0, 0.88, L * 0.31);
-  hood.castShadow = true;
-  g.add(hood);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(W * 0.96, 0.15, L * 0.32), paint);
+  hood.position.set(0, 0.88, L * 0.31); hood.castShadow = true; g.add(hood);
 
-  // Trunk (rear) — for sedans
   if (!isHatch) {
-    const trunk = new THREE.Mesh(
-      new THREE.BoxGeometry(W * 0.96, 0.15, L * 0.22),
-      paint
-    );
-    trunk.position.set(0, 0.88, -L * 0.36);
-    trunk.castShadow = true;
-    g.add(trunk);
+    const trunk = new THREE.Mesh(new THREE.BoxGeometry(W * 0.96, 0.15, L * 0.22), paint);
+    trunk.position.set(0, 0.88, -L * 0.36); trunk.castShadow = true; g.add(trunk);
   }
 
-  // Cabin
   const cabinL = L * 0.48;
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(W * 0.88, 0.48, cabinL),
-    paint
-  );
-  cabin.position.set(0, 1.05, -0.05);
-  cabin.castShadow = true;
-  g.add(cabin);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(W * 0.88, 0.48, cabinL), paint);
+  cabin.position.set(0, 1.05, -0.05); cabin.castShadow = true; g.add(cabin);
 
-  // Roof trim
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(W * 0.86, 0.06, cabinL * 0.95),
-    paint
-  );
-  roof.position.set(0, 1.31, -0.05);
-  g.add(roof);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.06, cabinL * 0.95), paint);
+  roof.position.set(0, 1.31, -0.05); g.add(roof);
 
-  // Windshield — slanted plane in front of cabin
-  const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(W * 0.82, 0.55, 0.06),
-    glass
-  );
-  windshield.position.set(0, 1.15, cabinL * 0.5 + 0.4);
-  windshield.rotation.x = -0.55;
-  g.add(windshield);
+  const ws = new THREE.Mesh(new THREE.BoxGeometry(W * 0.82, 0.55, 0.06), SHARED.glass);
+  ws.position.set(0, 1.15, cabinL * 0.5 + 0.4); ws.rotation.x = -0.55; g.add(ws);
 
-  // Rear window
-  const rearWin = new THREE.Mesh(
-    new THREE.BoxGeometry(W * 0.82, 0.5, 0.06),
-    glass
-  );
-  rearWin.position.set(0, 1.15, -cabinL * 0.5 - 0.05);
-  rearWin.rotation.x = isHatch ? 0.3 : 0.55;
-  g.add(rearWin);
+  const rw = new THREE.Mesh(new THREE.BoxGeometry(W * 0.82, 0.5, 0.06), SHARED.glass);
+  rw.position.set(0, 1.15, -cabinL * 0.5 - 0.05);
+  rw.rotation.x = isHatch ? 0.3 : 0.55; g.add(rw);
 
-  // Side windows
+  const swGeo = new THREE.BoxGeometry(0.05, 0.38, cabinL * 0.82);
   for (const sx of [-1, 1]) {
-    const sw = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.38, cabinL * 0.82),
-      glass
-    );
-    sw.position.set(sx * W * 0.44, 1.15, -0.05);
-    g.add(sw);
+    const sw = new THREE.Mesh(swGeo, SHARED.glass);
+    sw.position.set(sx * W * 0.44, 1.15, -0.05); g.add(sw);
   }
 
-  // Wheels with multi-part (tire + rim + hub)
-  const wheelR = 0.35;
-  const wheelW = 0.24;
-  const wheelBaseF = L * 0.32;
-  const wheelBaseR = -L * 0.32;
-
-  for (const sz of [wheelBaseF, wheelBaseR]) {
+  // G‘ildiraklar
+  const wheelR = 0.35, wheelW = 0.24;
+  const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 14);
+  const rimGeo = new THREE.CylinderGeometry(wheelR * 0.65, wheelR * 0.65, wheelW * 1.05, 10);
+  const hubGeo = new THREE.CylinderGeometry(wheelR * 0.2, wheelR * 0.2, wheelW * 1.1, 8);
+  for (const sz of [L * 0.32, -L * 0.32]) {
     for (const sx of [-1, 1]) {
       const wg = new THREE.Group();
-
-      const tire = new THREE.Mesh(
-        new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 24),
-        tireMat
-      );
-      tire.rotation.z = Math.PI / 2;
-      tire.castShadow = true;
-      wg.add(tire);
-
-      const rim = new THREE.Mesh(
-        new THREE.CylinderGeometry(wheelR * 0.65, wheelR * 0.65, wheelW * 1.05, 16),
-        chrome
-      );
-      rim.rotation.z = Math.PI / 2;
-      wg.add(rim);
-
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(wheelR * 0.2, wheelR * 0.2, wheelW * 1.1, 12),
-        trim
-      );
-      hub.rotation.z = Math.PI / 2;
-      wg.add(hub);
-
+      const tire = new THREE.Mesh(tireGeo, SHARED.tire);
+      tire.rotation.z = Math.PI / 2; tire.castShadow = true; wg.add(tire);
+      const rim = new THREE.Mesh(rimGeo, SHARED.chrome);
+      rim.rotation.z = Math.PI / 2; wg.add(rim);
+      const hub = new THREE.Mesh(hubGeo, SHARED.trim);
+      hub.rotation.z = Math.PI / 2; wg.add(hub);
       wg.position.set(sx * (W / 2 - 0.12), wheelR, sz);
       g.add(wg);
     }
   }
 
-  // Headlights
+  const hlGeo = new THREE.BoxGeometry(0.35, 0.16, 0.05);
   for (const sx of [-1, 1]) {
-    const hl = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.16, 0.05),
-      headLight
-    );
-    hl.position.set(sx * 0.55, 0.72, L / 2 + 0.01);
-    g.add(hl);
+    const hl = new THREE.Mesh(hlGeo, SHARED.headLight);
+    hl.position.set(sx * 0.55, 0.72, L / 2 + 0.01); g.add(hl);
+  }
+  const tlGeo = new THREE.BoxGeometry(0.38, 0.16, 0.05);
+  for (const sx of [-1, 1]) {
+    const tl = new THREE.Mesh(tlGeo, SHARED.tailLight);
+    tl.position.set(sx * 0.55, 0.72, -L / 2 - 0.01); g.add(tl);
   }
 
-  // Taillights
+  const bF = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.18, 0.12), SHARED.trim);
+  bF.position.set(0, 0.35, L / 2 + 0.02); g.add(bF);
+  const bR = bF.clone(); bR.position.z = -L / 2 - 0.02; g.add(bR);
+
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.05), SHARED.trim);
+  grille.position.set(0, 0.55, L / 2 + 0.02); g.add(grille);
+
+  const plateGeo = new THREE.BoxGeometry(0.45, 0.12, 0.02);
+  const plate = new THREE.Mesh(plateGeo, SHARED.plate);
+  plate.position.set(0, 0.42, L / 2 + 0.08); g.add(plate);
+  const plateR = new THREE.Mesh(plateGeo, SHARED.plate);
+  plateR.position.set(0, 0.42, -L / 2 - 0.08); g.add(plateR);
+
+  const mirGeo = new THREE.BoxGeometry(0.14, 0.1, 0.22);
   for (const sx of [-1, 1]) {
-    const tl = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.16, 0.05),
-      tailLight
-    );
-    tl.position.set(sx * 0.55, 0.72, -L / 2 - 0.01);
-    g.add(tl);
+    const m = new THREE.Mesh(mirGeo, paint);
+    m.position.set(sx * (W / 2 + 0.05), 1.05, 0.6); g.add(m);
   }
-
-  // Bumpers
-  const bF = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.18, 0.12), trim);
-  bF.position.set(0, 0.35, L / 2 + 0.02);
-  g.add(bF);
-  const bR = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.18, 0.12), trim);
-  bR.position.set(0, 0.35, -L / 2 - 0.02);
-  g.add(bR);
-
-  // Grille (front)
-  const grille = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.22, 0.05),
-    trim
-  );
-  grille.position.set(0, 0.55, L / 2 + 0.02);
-  g.add(grille);
-
-  // License plates
-  const plate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.45, 0.12, 0.02),
-    mat(0xffffff, 0.4, 0.2)
-  );
-  plate.position.set(0, 0.42, L / 2 + 0.08);
-  g.add(plate);
-  const plateR = plate.clone();
-  plateR.position.z = -L / 2 - 0.08;
-  g.add(plateR);
-
-  // Mirrors
-  for (const sx of [-1, 1]) {
-    const mirror = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.1, 0.22),
-      paint
-    );
-    mirror.position.set(sx * (W / 2 + 0.05), 1.05, 0.6);
-    g.add(mirror);
-  }
-
   return g;
 }
 
-// ---------- AVATAR (on-foot player) ----------
+// =========================================================
+// PIYODA AVATAR
+// =========================================================
 function buildAvatar() {
   playerAvatar = new THREE.Group();
-
-  const skin = mat(0xf2c9a0, 0.8, 0.05);
-  const shirt = mat(0x2e6ba8, 0.85, 0.05);
-  const pants = mat(0x222a3a, 0.85, 0.05);
-  const shoe = mat(0x111111, 0.8, 0.05);
-
-  // Legs
+  const legGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.85, 8);
+  const shoeGeo = new THREE.BoxGeometry(0.14, 0.08, 0.24);
   for (const sx of [-0.12, 0.12]) {
-    const leg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.1, 0.85, 10),
-      pants
-    );
-    leg.position.set(sx, 0.42, 0);
-    leg.castShadow = true;
-    playerAvatar.add(leg);
-
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.24), shoe);
-    s.position.set(sx, 0.04, 0.05);
-    s.castShadow = true;
-    playerAvatar.add(s);
+    const leg = new THREE.Mesh(legGeo, SHARED.pants);
+    leg.position.set(sx, 0.42, 0); leg.castShadow = true; playerAvatar.add(leg);
+    const s = new THREE.Mesh(shoeGeo, SHARED.shoe);
+    s.position.set(sx, 0.04, 0.05); s.castShadow = true; playerAvatar.add(s);
   }
-
-  // Torso
-  const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.26, 0.7, 12),
-    shirt
-  );
-  torso.position.y = 1.2;
-  torso.castShadow = true;
-  playerAvatar.add(torso);
-
-  // Head
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 14, 14),
-    skin
-  );
-  head.position.y = 1.78;
-  head.castShadow = true;
-  playerAvatar.add(head);
-
-  // Hair
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.7, 10), SHARED.shirt);
+  torso.position.y = 1.2; torso.castShadow = true; playerAvatar.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), SHARED.skin);
+  head.position.y = 1.78; head.castShadow = true; playerAvatar.add(head);
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.21, 14, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-    mat(0x2a1a0a, 0.9, 0.05)
+    new THREE.SphereGeometry(0.21, 10, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    SHARED.hair
   );
-  hair.position.y = 1.79;
-  playerAvatar.add(hair);
-
-  // Arms
+  hair.position.y = 1.79; playerAvatar.add(hair);
+  const armGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.6, 6);
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.08, 0.6, 8),
-      shirt
-    );
+    const arm = new THREE.Mesh(armGeo, SHARED.shirt);
     arm.position.set(sx * 0.32, 1.25, 0);
-    arm.rotation.z = sx * 0.15;
-    arm.castShadow = true;
-    playerAvatar.add(arm);
+    arm.rotation.z = sx * 0.15; arm.castShadow = true; playerAvatar.add(arm);
   }
-
-  playerAvatar.position.set(2, 0, 2);
+  playerAvatar.position.set(0, 0, 0);
   playerAvatar.visible = false;
   scene.add(playerAvatar);
 }
 
-// ---------- SNOW SYSTEM ----------
+// =========================================================
+// QOR
+// =========================================================
 function buildSnowSystem() {
-  const count = 5000;
+  const COUNT = 2200;
   const geo = new THREE.BufferGeometry();
-  const positions = new Float32Array(count * 3);
-  const speeds = new Float32Array(count);
-  const drift = new Float32Array(count * 2);
+  const positions = new Float32Array(COUNT * 3);
+  const speeds = new Float32Array(COUNT);
+  const drift = new Float32Array(COUNT * 2);
 
-  for (let i = 0; i < count; i++) {
-    positions[i * 3] = (Math.random() - 0.5) * 300;
-    positions[i * 3 + 1] = Math.random() * 60;
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 300;
-    speeds[i] = 2 + Math.random() * 4;
+  for (let i = 0; i < COUNT; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 260;
+    positions[i * 3 + 1] = Math.random() * 65;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 260;
+    speeds[i] = 2.5 + Math.random() * 3.5;
     drift[i * 2] = (Math.random() - 0.5) * 0.4;
     drift[i * 2 + 1] = (Math.random() - 0.5) * 0.4;
   }
-
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-  const mat = new THREE.PointsMaterial({
-    color: 0xffffff,
-    size: 0.3,
-    transparent: true,
-    opacity: 0.9,
-    sizeAttenuation: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
+  const m = new THREE.PointsMaterial({
+    color: 0xffffff, size: 0.38, transparent: true, opacity: 0.92,
+    sizeAttenuation: true, depthWrite: false, blending: THREE.AdditiveBlending
   });
-
-  snowSystem = new THREE.Points(geo, mat);
-  snowSystem.userData = { speeds, drift };
+  snowSystem = new THREE.Points(geo, m);
+  snowSystem.userData = { speeds, drift, count: COUNT };
+  snowSystem.frustumCulled = false;
+  snowSystem.visible = false;
   scene.add(snowSystem);
 }
 
-// ---------- TEXT SPRITE ----------
+// =========================================================
+// TEXT SPRITE
+// =========================================================
 function makeTextSprite(text, opts = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 768; canvas.height = 160;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = opts.bgColor || 'rgba(0,0,0,0.6)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `bold ${opts.fontSize || 64}px Arial`;
+
+  // fon
+  if (opts.bgColor && opts.bgColor !== 'rgba(0,0,0,0)') {
+    ctx.fillStyle = opts.bgColor;
+    const r = 26;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, canvas.width - 8, canvas.height - 8, r);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  ctx.font = `bold ${opts.fontSize || 52}px Segoe UI, Arial`;
   ctx.fillStyle = opts.color || '#fff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(8, 2, 1);
-  return sprite;
+  tex.anisotropy = 4;
+  const sm = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  return new THREE.Sprite(sm);
 }
 
-// ---------- EVENTS ----------
+// =========================================================
+// EVENTS
+// =========================================================
 function addEvents() {
   window.addEventListener('keydown', e => {
     keys[e.code] = true;
-
-    if (e.code === 'KeyE') {
-      toggleCarMode();
-    }
+    if (e.code === 'KeyE') toggleCarMode();
     if (e.code === 'KeyF') {
       if (nearSalon) openSalonUI(nearSalon);
       else if (nearStation) tryRefuel(nearStation);
     }
-    if (e.code === 'Escape') {
-      closeSalonUI();
-    }
+    if (e.code === 'Escape') closeSalonUI();
   });
-  window.addEventListener('keyup', e => {
-    keys[e.code] = false;
-  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clock.stop(); else clock.start();
+  });
 }
 
 function toggleCarMode() {
   if (inCar) {
-    // exit car
     inCar = false;
-    carVisible = false;
     vehicle.speed = 0;
     playerAvatar.visible = true;
-    // place avatar to the side of the car
-    const side = new THREE.Vector3(2, 0, 0).applyQuaternion(carGroup.quaternion);
-    playerAvatar.position.copy(carGroup.position).add(side);
+    _v1.set(2.2, 0, 0).applyQuaternion(carGroup.quaternion);
+    playerAvatar.position.copy(carGroup.position).add(_v1);
     playerAvatar.position.y = 0;
     toast('Mashinadan tushdingiz');
   } else {
-    // check distance to car
     const d = playerAvatar.position.distanceTo(carGroup.position);
-    if (d < 6) {
+    if (d < 7) {
       inCar = true;
-      carVisible = true;
       playerAvatar.visible = false;
       toast('Mashinaga o‘tirdingiz');
     } else {
-      toast('Mashina yaqinida emas');
+      toast('Mashina yaqinida emas', true);
     }
   }
 }
 
-// ---------- DATE / WINTER / TEMP ----------
+// =========================================================
+// SANA / QISH / HARORAT
+// =========================================================
 function updateDate() {
   gameDate = new Date();
   const m = gameDate.getMonth();
   const d = gameDate.getDate();
   const h = gameDate.getHours();
 
-  // Winter: Dec 10 - Jan 10
   winter = (m === 11 && d >= 10) || (m === 0 && d <= 10);
 
   if (winter) {
-    // Qish: -15..+5 °C
-    const base = -3;
-    const variation = Math.sin((h / 24) * Math.PI * 2) * 6;
-    gameTemp = base + variation + (Math.random() - 0.5) * 3;
+    gameTemp = -3 + Math.sin((h / 24) * Math.PI * 2) * 6 + (Math.random() - 0.5) * 2;
   } else {
-    // Issiq mavsum: +12..+30 °C
-    const base = 20;
-    const variation = Math.sin((h / 24) * Math.PI * 2) * 8;
-    gameTemp = base + variation;
+    gameTemp = 22 + Math.sin((h / 24) * Math.PI * 2) * 8;
   }
 }
 
-// ---------- MAIN LOOP ----------
+// =========================================================
+// ASOSIY LOOP
+// =========================================================
+let minimapCtx = null;
+let minimapTimer = 0;
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
 
   updateDate();
+  updateSea(time);
+  updateBoats(dt, time);
   updateWeather(dt, time);
   updateCarMovement(dt);
   updatePlayerMovement(dt, time);
   updateSnowKids(dt, time);
-  updateFireworks(dt, time);
+  updateFireworks(dt);
   updateNearest();
   updateCamera(dt);
-  updateHUD();
   updateLighting();
+  updateHUD();
+
+  // Minimap har 0.08s da yangilanadi
+  minimapTimer += dt;
+  if (minimapTimer > 0.08) {
+    minimapTimer = 0;
+    drawMinimap();
+  }
+
+  updatePerf(dt);
 
   renderer.render(scene, camera);
+  drawCalls = renderer.info.render.calls;
 }
 
-// ---------- MOVEMENT ----------
+// =========================================================
+// DENGIZ TO‘LQINLARI
+// =========================================================
+function updateSea(time) {
+  if (!seaGeo) return;
+  const pos = seaGeo.attributes.position;
+  const base = seaBasePositions;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = base[i * 3];
+    const z = base[i * 3 + 2];
+    const y = Math.sin(x * 0.015 + time * 1.1) * 0.25
+            + Math.cos(z * 0.018 + time * 0.85) * 0.22;
+    pos.setY(i, y);
+  }
+  pos.needsUpdate = true;
+}
+
+function updateBoats(dt, time) {
+  for (const b of boats) {
+    // Kema suvda suzadi (kichik aylana harakat)
+    const u = b.baseU + Math.sin(time * 0.08 + b.phase) * 0.012;
+    const v = b.baseV + Math.cos(time * 0.06 + b.phase) * 0.012;
+    const [x, , z] = uvXZ(u, v);
+    b.group.position.x = x;
+    b.group.position.z = z;
+    b.group.position.y = -1.0 + Math.sin(time * 1.2 + b.phase) * 0.18;
+    b.group.rotation.z = Math.sin(time * 0.9 + b.phase) * 0.06;
+  }
+}
+
+// =========================================================
+// HARAKAT
+// =========================================================
 function updateCarMovement(dt) {
   if (!inCar) return;
 
@@ -1146,242 +1409,221 @@ function updateCarMovement(dt) {
   }
 
   if (vehicle.speed > 0) {
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(carGroup.quaternion);
-    carGroup.position.addScaledVector(forward, vehicle.speed * dt);
-    // fuel consumption
+    _v1.set(0, 0, -1).applyQuaternion(carGroup.quaternion);
+    const nextX = carGroup.position.x + _v1.x * vehicle.speed * dt;
+    const nextZ = carGroup.position.z + _v1.z * vehicle.speed * dt;
+
+    // Dengizga (qizil chiziqdan tashqariga) chiqib ketmaslik
+    if (isInsideIsland(nextX, nextZ, 0.94)) {
+      carGroup.position.x = nextX;
+      carGroup.position.z = nextZ;
+    } else {
+      vehicle.speed *= 0.3;
+      toast('🌊 Dengiz! Orqaga qayting', true);
+    }
+
     if (vehicle.fuel > 0) {
       const rate = vehicle.fuelType === 'electric' ? 0.25 : 0.45;
       vehicle.fuel = Math.max(0, vehicle.fuel - rate * dt);
     }
   }
 
-  // world bounds
-  carGroup.position.x = THREE.MathUtils.clamp(carGroup.position.x, -250, 250);
-  carGroup.position.z = THREE.MathUtils.clamp(carGroup.position.z, -250, 250);
   carGroup.position.y = 0;
 
-  // Tilt slightly when steering
   const targetTilt = steer * 0.03 * Math.min(1, vehicle.speed / 60);
   carGroup.rotation.z = THREE.MathUtils.lerp(carGroup.rotation.z, targetTilt, dt * 5);
+
+  // Tezlik o‘lchagich
+  const speedo = document.getElementById('speedo');
+  speedo.classList.toggle('show', vehicle.speed > 3);
+  if (vehicle.speed > 3) {
+    document.getElementById('speedoNum').textContent = Math.round(vehicle.speed);
+    const pct = Math.min(1, vehicle.speed / vehicle.maxSpeed);
+    const arc = document.getElementById('speedoArc');
+    arc.style.strokeDashoffset = (301.6 * (1 - pct)).toFixed(1);
+    arc.style.stroke = pct > 0.85 ? '#ff5252' : pct > 0.6 ? '#ffb74d' : '#ffd54f';
+  }
 }
 
 function updatePlayerMovement(dt, time) {
   if (inCar || !playerAvatar.visible) return;
 
-  const speed = keys['ShiftLeft'] ? 9 : 4.5;
-  const move = new THREE.Vector3();
+  const speed = keys['ShiftLeft'] ? 10 : 5;
+  _v1.set(0, 0, 0);
+  if (keys['KeyW'] || keys['ArrowUp']) _v1.z -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) _v1.z += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) _v1.x -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) _v1.x += 1;
 
-  if (keys['KeyW'] || keys['ArrowUp']) move.z -= 1;
-  if (keys['KeyS'] || keys['ArrowDown']) move.z += 1;
-  if (keys['KeyA'] || keys['ArrowLeft']) move.x -= 1;
-  if (keys['KeyD'] || keys['ArrowRight']) move.x += 1;
+  if (_v1.lengthSq() > 0) {
+    _v1.normalize();
+    camera.getWorldDirection(_v2);
+    _v2.y = 0; _v2.normalize();
+    _v3.crossVectors(_v2, new THREE.Vector3(0, 1, 0)).normalize();
 
-  if (move.length() > 0) {
-    move.normalize();
-    const camDir = new THREE.Vector3();
-    camera.getWorldDirection(camDir);
-    camDir.y = 0;
-    camDir.normalize();
-    const right = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+    const wm = _v2.clone().multiplyScalar(-_v1.z).addScaledVector(_v3, _v1.x);
+    const nx = playerAvatar.position.x + wm.x * speed * dt;
+    const nz = playerAvatar.position.z + wm.z * speed * dt;
 
-    const worldMove = new THREE.Vector3();
-    worldMove.addScaledVector(camDir, -move.z);
-    worldMove.addScaledVector(right, move.x);
+    if (isInsideIsland(nx, nz, 0.95)) {
+      playerAvatar.position.x = nx;
+      playerAvatar.position.z = nz;
+    }
 
-    playerAvatar.position.addScaledVector(worldMove, speed * dt);
-    playerAvatar.position.x = THREE.MathUtils.clamp(playerAvatar.position.x, -250, 250);
-    playerAvatar.position.z = THREE.MathUtils.clamp(playerAvatar.position.z, -250, 250);
-
-    // face movement direction
-    const targetY = Math.atan2(worldMove.x, worldMove.z);
+    const targetY = Math.atan2(wm.x, wm.z);
     let delta = targetY - playerAvatar.rotation.y;
     while (delta > Math.PI) delta -= Math.PI * 2;
     while (delta < -Math.PI) delta += Math.PI * 2;
     playerAvatar.rotation.y += delta * Math.min(1, dt * 10);
-
-    // walking bob
     playerAvatar.position.y = Math.abs(Math.sin(time * 10)) * 0.05;
   } else {
     playerAvatar.position.y = 0;
   }
 }
 
-// ---------- WEATHER ----------
+// Nuqta orol ichidami? (ray-casting polygon test, normalized uv da)
+function isInsideIsland(worldX, worldZ, shrink = 1) {
+  const u = worldX / WORLD + 0.5;
+  const v = worldZ / WORLD + 0.5;
+  // Markazga nisbatan kichraytirish
+  const cu = 0.5 + (u - 0.5) / shrink;
+  const cv = 0.5 + (v - 0.5) / shrink;
+
+  let inside = false;
+  for (let i = 0, j = ISLAND_UV.length - 1; i < ISLAND_UV.length; j = i++) {
+    const xi = ISLAND_UV[i][0], yi = ISLAND_UV[i][1];
+    const xj = ISLAND_UV[j][0], yj = ISLAND_UV[j][1];
+    const intersect = ((yi > cv) !== (yj > cv)) &&
+      (cu < (xj - xi) * (cv - yi) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// =========================================================
+// OB-HAVO (QOR)
+// =========================================================
 function updateWeather(dt, time) {
   if (!snowSystem) return;
-
   snowSystem.visible = winter;
   if (!winter) return;
 
   const pos = snowSystem.geometry.attributes.position.array;
   const speeds = snowSystem.userData.speeds;
   const drift = snowSystem.userData.drift;
+  const COUNT = snowSystem.userData.count;
 
-  // Keep snow around camera
   const cx = camera.position.x;
   const cz = camera.position.z;
 
-  for (let i = 0; i < speeds.length; i++) {
-    pos[i * 3 + 1] -= speeds[i] * dt;
-    pos[i * 3] += drift[i * 2] * dt + Math.sin(time + i) * 0.02;
-    pos[i * 3 + 2] += drift[i * 2 + 1] * dt;
+  for (let i = 0; i < COUNT; i++) {
+    const i3 = i * 3;
+    pos[i3 + 1] -= speeds[i] * dt;
+    pos[i3] += drift[i * 2] * dt;
+    pos[i3 + 2] += drift[i * 2 + 1] * dt;
 
-    if (pos[i * 3 + 1] < 0) {
-      pos[i * 3 + 1] = 40 + Math.random() * 20;
-      pos[i * 3] = cx + (Math.random() - 0.5) * 100;
-      pos[i * 3 + 2] = cz + (Math.random() - 0.5) * 100;
+    if (pos[i3 + 1] < 0) {
+      pos[i3 + 1] = 45 + Math.random() * 20;
+      pos[i3] = cx + (Math.random() - 0.5) * 100;
+      pos[i3 + 2] = cz + (Math.random() - 0.5) * 100;
     }
-    // recenter if too far
-    if (Math.abs(pos[i * 3] - cx) > 80) pos[i * 3] = cx + (Math.random() - 0.5) * 100;
-    if (Math.abs(pos[i * 3 + 2] - cz) > 80) pos[i * 3 + 2] = cz + (Math.random() - 0.5) * 100;
   }
   snowSystem.geometry.attributes.position.needsUpdate = true;
-
-  // Make ground white-ish in winter
-  const ground = scene.getObjectByName('ground');
-  if (ground) {
-    const targetColor = winter ? 0xdde8f0 : 0x4a7c3f;
-    ground.material.color.lerp(new THREE.Color(targetColor), dt * 2);
-  }
 }
 
-// ---------- SNOW KIDS ANIMATION ----------
 function updateSnowKids(dt, time) {
   if (!snowKids.length) return;
-  snowKids.forEach((kid, i) => {
-    if (!winter) {
-      kid.visible = false;
-      return;
-    }
-    kid.visible = true;
+  for (let i = 0; i < snowKids.length; i++) {
+    const kid = snowKids[i];
+    kid.visible = winter;
+    if (!winter) continue;
 
-    // Kids bend forward and roll snowball
     const t = time * 1.5 + kid.userData.phase;
-    const bend = Math.abs(Math.sin(t)) * 0.35;
-    kid.rotation.x = bend;
+    kid.rotation.x = Math.abs(Math.sin(t)) * 0.35;
 
-    // Snowball grows and rolls
-    const sb = kid.userData.snowball;
+    const sb = kid.getObjectByName('snowball');
     if (sb) {
       sb.scale.setScalar(0.7 + Math.sin(t * 0.5) * 0.4);
       sb.position.y = 0.3 + Math.sin(t) * 0.05;
-      sb.position.z = 0.3 + Math.cos(t * 0.7) * 0.1;
     }
 
-    // Kids move around slightly
-    kid.position.x = kid.userData.basePos.x + Math.sin(t * 0.3) * 0.5;
-    kid.position.z = kid.userData.basePos.z + Math.cos(t * 0.25) * 0.5;
-  });
+    kid.position.x = kid.userData.basePos.x + Math.sin(t * 0.3) * 0.6;
+    kid.position.z = kid.userData.basePos.z + Math.cos(t * 0.25) * 0.6;
+  }
 }
 
-// ---------- FIREWORKS ----------
+// =========================================================
+// SALYUT
+// =========================================================
 function spawnFirework() {
-  const startX = (Math.random() - 0.5) * 120 + camera.position.x;
-  const startZ = (Math.random() - 0.5) * 120 + camera.position.z;
+  if (fireworks.length + rockets.length >= MAX_FIREWORKS + 2) return;
 
-  // Rocket
-  const rocketMat = new THREE.MeshBasicMaterial({ color: 0xffcc00 });
+  const startX = (Math.random() - 0.5) * 140 + camera.position.x;
+  const startZ = (Math.random() - 0.5) * 140 + camera.position.z;
+
   const rocket = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.1, 0.1, 1.5, 6),
-    rocketMat
+    new THREE.CylinderGeometry(0.12, 0.12, 1.8, 5),
+    new THREE.MeshBasicMaterial({ color: 0xffcc00 })
   );
   rocket.position.set(startX, 0, startZ);
   scene.add(rocket);
 
-  rockets.push({
-    mesh: rocket,
-    vy: 35 + Math.random() * 15,
-    targetY: 40 + Math.random() * 25,
-    age: 0
-  });
+  rockets.push({ mesh: rocket, vy: 36 + Math.random() * 14, targetY: 42 + Math.random() * 24 });
 }
 
 function explodeFirework(x, y, z) {
-  const colors = [0xff2a2a, 0xffaa00, 0xffee00, 0x2aff5a, 0x2a99ff, 0xaa2aff, 0xff2aff, 0xffffff];
+  const colors = [0xff2a2a, 0xffaa00, 0xffee00, 0x2aff5a, 0x2a99ff, 0xaa2aff, 0xffffff];
   const color = colors[Math.floor(Math.random() * colors.length)];
-  const color2 = colors[Math.floor(Math.random() * colors.length)];
-
-  const count = 120;
+  const COUNT = 60;
   const geo = new THREE.BufferGeometry();
-  const positions = new Float32Array(count * 3);
-  const velocities = new Float32Array(count * 3);
+  const positions = new Float32Array(COUNT * 3);
+  const velocities = new Float32Array(COUNT * 3);
 
-  for (let i = 0; i < count; i++) {
-    positions[i * 3] = x;
-    positions[i * 3 + 1] = y;
-    positions[i * 3 + 2] = z;
-
+  for (let i = 0; i < COUNT; i++) {
+    positions[i * 3] = x; positions[i * 3 + 1] = y; positions[i * 3 + 2] = z;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     const speed = 6 + Math.random() * 6;
-
     velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
     velocities[i * 3 + 1] = Math.sin(phi) * Math.sin(theta) * speed;
     velocities[i * 3 + 2] = Math.cos(phi) * speed;
   }
-
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-  const mat = new THREE.PointsMaterial({
-    color: Math.random() > 0.5 ? color : color2,
-    size: 0.6,
-    transparent: true,
-    opacity: 1,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    sizeAttenuation: true
+  const m = new THREE.PointsMaterial({
+    color, size: 0.75, transparent: true, opacity: 1,
+    blending: THREE.AdditiveBlending, depthWrite: false
   });
-
-  const points = new THREE.Points(geo, mat);
+  const points = new THREE.Points(geo, m);
   scene.add(points);
 
-  // flash light
-  const flash = new THREE.PointLight(color, 3, 60);
+  const flash = new THREE.PointLight(color, 3, 70);
   flash.position.set(x, y, z);
   scene.add(flash);
 
-  fireworks.push({
-    points,
-    velocities,
-    age: 0,
-    life: 2.5,
-    flash,
-    flashLife: 0.35
-  });
+  fireworks.push({ points, velocities, age: 0, life: 2.2, flash, flashLife: 0.3 });
 }
 
-function updateFireworks(dt, time) {
-  // Night check
+function updateFireworks(dt) {
   const h = gameDate.getHours();
   const isNight = h >= 19 || h <= 5;
 
-  // New year celebration
   const isNewYear =
-    gameDate.getMonth() === 11 &&
-    gameDate.getDate() === 31 &&
-    gameDate.getHours() === 23 &&
-    gameDate.getMinutes() >= 55;
+    gameDate.getMonth() === 11 && gameDate.getDate() === 31 &&
+    gameDate.getHours() === 23 && gameDate.getMinutes() >= 55;
 
   if (isNewYear && newYearDone !== gameDate.toDateString()) {
     newYearDone = gameDate.toDateString();
-    for (let i = 0; i < 15; i++) {
-      setTimeout(() => spawnFirework(), i * 350);
-    }
+    for (let i = 0; i < 10; i++) setTimeout(() => spawnFirework(), i * 400);
     toast('🎆 YANGI YIL BILAN! 🎆');
   }
 
-  // Winter nights: occasional fireworks
-  if (winter && isNight && Math.random() < 0.008) {
-    spawnFirework();
-  }
+  if (winter && isNight && Math.random() < 0.005) spawnFirework();
 
-  // Update rockets
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
-    r.age += dt;
     r.mesh.position.y += r.vy * dt;
     r.vy -= 15 * dt;
-
     if (r.mesh.position.y >= r.targetY || r.vy <= 0) {
       explodeFirework(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z);
       scene.remove(r.mesh);
@@ -1391,33 +1633,26 @@ function updateFireworks(dt, time) {
     }
   }
 
-  // Update firework particle clouds
   for (let i = fireworks.length - 1; i >= 0; i--) {
     const f = fireworks[i];
     f.age += dt;
-
     const pos = f.points.geometry.attributes.position.array;
     for (let j = 0; j < f.velocities.length / 3; j++) {
-      pos[j * 3] += f.velocities[j * 3] * dt;
-      pos[j * 3 + 1] += f.velocities[j * 3 + 1] * dt;
-      pos[j * 3 + 2] += f.velocities[j * 3 + 2] * dt;
-      // gravity + drag
-      f.velocities[j * 3] *= 0.985;
-      f.velocities[j * 3 + 1] = f.velocities[j * 3 + 1] * 0.985 - 6 * dt;
-      f.velocities[j * 3 + 2] *= 0.985;
+      const j3 = j * 3;
+      pos[j3] += f.velocities[j3] * dt;
+      pos[j3 + 1] += f.velocities[j3 + 1] * dt;
+      pos[j3 + 2] += f.velocities[j3 + 2] * dt;
+      f.velocities[j3] *= 0.985;
+      f.velocities[j3 + 1] = f.velocities[j3 + 1] * 0.985 - 6 * dt;
+      f.velocities[j3 + 2] *= 0.985;
     }
     f.points.geometry.attributes.position.needsUpdate = true;
-
-    const t = f.age / f.life;
-    f.points.material.opacity = Math.max(0, 1 - t);
+    f.points.material.opacity = Math.max(0, 1 - f.age / f.life);
 
     if (f.flash) {
       f.flashLife -= dt;
-      f.flash.intensity = Math.max(0, 3 * (f.flashLife / 0.35));
-      if (f.flashLife <= 0) {
-        scene.remove(f.flash);
-        f.flash = null;
-      }
+      f.flash.intensity = Math.max(0, 3 * (f.flashLife / 0.3));
+      if (f.flashLife <= 0) { scene.remove(f.flash); f.flash = null; }
     }
 
     if (f.age >= f.life) {
@@ -1430,170 +1665,298 @@ function updateFireworks(dt, time) {
   }
 }
 
-// ---------- NEAREST ----------
+// =========================================================
+// YAQIN OBYEKTLAR
+// =========================================================
 function updateNearest() {
   const pos = inCar ? carGroup.position : playerAvatar.position;
 
   nearSalon = null;
-  let minSalonDist = 999;
+  let minS = 999;
   for (const s of salons) {
     const d = pos.distanceTo(s.position);
-    if (d < s.radius && d < minSalonDist) {
-      minSalonDist = d;
-      nearSalon = s;
-    }
+    if (d < s.radius && d < minS) { minS = d; nearSalon = s; }
   }
 
   nearStation = null;
-  let minStationDist = 999;
+  let minSt = 999;
   for (const st of fuelStations) {
     const d = pos.distanceTo(st.position);
-    if (d < st.radius && d < minStationDist) {
-      minStationDist = d;
-      nearStation = st;
-    }
+    if (d < st.radius && d < minSt) { minSt = d; nearStation = st; }
   }
 
-  // Methane stations open based on temperature
   for (const st of fuelStations) {
-    if (st.type === 'methane') {
-      st.open = winter ? (gameTemp > -10) : true;
-      // color the light
-      if (st.light) {
-        st.light.color.setHex(st.open ? 0x66bb6a : 0xff2222);
-      }
-    } else {
-      st.open = true;
-    }
-  }
-
-  // Update prompt
-  let promptText = '';
-  if (nearSalon) {
-    promptText = `F — ${nearSalon.name}`;
-  } else if (nearStation) {
-    promptText = nearStation.open
-      ? `F — ${nearStation.label} YOQILG‘I QUYISH`
-      : `❌ ${nearStation.label} YOPIQ (sovuq < −10°C)`;
-  } else if (!inCar) {
-    const d = playerAvatar.position.distanceTo(carGroup.position);
-    if (d < 6) promptText = 'E — MASHINAGA O‘TIRISH';
-  } else {
-    promptText = 'E — mashinadan tushish';
+    if (st.type === 'methane') st.open = winter ? (gameTemp > -10) : true;
+    else st.open = true;
   }
 
   const promptEl = document.getElementById('prompt');
-  promptEl.textContent = promptText;
-  promptEl.classList.toggle('show', !!promptText);
+  let html = '';
+  if (nearSalon) {
+    html = `<span class="key">F</span>${nearSalon.name}`;
+  } else if (nearStation) {
+    html = nearStation.open
+      ? `<span class="key">F</span>${nearStation.label} — YOQILG‘I`
+      : `❌ ${nearStation.label} YOPIQ (sovuq < −10°C)`;
+  } else if (!inCar) {
+    const d = playerAvatar.position.distanceTo(carGroup.position);
+    if (d < 7) html = `<span class="key">E</span>MASHINAGA O‘TIRISH`;
+  } else {
+    html = `<span class="key">E</span>mashinadan tushish`;
+  }
+
+  if (html) {
+    if (promptEl.dataset.html !== html) {
+      promptEl.innerHTML = html;
+      promptEl.dataset.html = html;
+    }
+    promptEl.classList.add('show');
+  } else {
+    promptEl.classList.remove('show');
+    promptEl.dataset.html = '';
+  }
 }
 
-// ---------- CAMERA ----------
+// =========================================================
+// KAMERA
+// =========================================================
 let camTarget = new THREE.Vector3();
 function updateCamera(dt) {
   const target = inCar ? carGroup.position : playerAvatar.position;
-  const offsetBase = inCar ? new THREE.Vector3(0, 6, 12) : new THREE.Vector3(0, 4, 8);
+  const offset = inCar
+    ? new THREE.Vector3(0, 7, 14).applyQuaternion(carGroup.quaternion)
+    : new THREE.Vector3(0, 5, 10);
 
-  // Rotate offset with car direction when in car
-  let offset = offsetBase.clone();
-  if (inCar) {
-    offset.applyQuaternion(carGroup.quaternion);
-    offset.x *= 0.85;
-  }
-
-  const desired = target.clone().add(offset);
-
-  // smooth follow
+  const desired = _v1.copy(target).add(offset);
   camera.position.lerp(desired, Math.min(1, dt * 4));
   camTarget.lerp(target, Math.min(1, dt * 6));
-  camera.lookAt(camTarget.x, camTarget.y + 1.5, camTarget.z);
+  camera.lookAt(camTarget.x, camTarget.y + 1.8, camTarget.z);
+
+  sun.position.copy(target).add(_v2.set(55, 85, 35));
+  sun.target.position.copy(target);
+  sun.target.updateMatrixWorld();
+
+  playerLight.position.copy(target).add(_v2.set(0, 6, 0));
 }
 
-// ---------- LIGHTING / DAY-NIGHT ----------
+// =========================================================
+// YORUG‘LIK / KUN-TUN
+// =========================================================
 function updateLighting() {
   const h = gameDate.getHours() + gameDate.getMinutes() / 60;
-
-  // Day intensity 6..18
   let daylight = 1;
   if (h < 5 || h > 20) daylight = 0.05;
   else if (h < 7) daylight = (h - 5) / 2;
   else if (h > 18) daylight = (20 - h) / 2;
 
   sun.intensity = daylight * 1.4 + 0.05;
-  ambient.intensity = 0.25 + daylight * 0.5;
+  ambient.intensity = 0.25 + daylight * 0.55;
   moon.intensity = (1 - daylight) * 0.35;
+  playerLight.intensity = (1 - daylight) * 1.6;
 
-  // Sky color
-  const dayColor = new THREE.Color(0x8ecae6);
-  const nightColor = new THREE.Color(0x0a0e1a);
-  const winterDay = new THREE.Color(0xbcd4e6);
-
-  const baseDay = winter ? winterDay : dayColor;
-  scene.background.lerpColors(nightColor, baseDay, daylight);
+  const dayColor = new THREE.Color(winter ? 0xa9c6de : 0x6fb6d6);
+  const nightColor = new THREE.Color(0x07101f);
+  scene.background.lerpColors(nightColor, dayColor, daylight);
   scene.fog.color.copy(scene.background);
-
-  // street lamp glow at night
-  // (PointLights stay on)
 }
 
-// ---------- HUD ----------
+// =========================================================
+// HUD
+// =========================================================
 function updateHUD() {
   const hud = document.getElementById('hud');
-  const h = gameDate.getHours().toString().padStart(2, '0');
-  const m = gameDate.getMinutes().toString().padStart(2, '0');
+  const h = String(gameDate.getHours()).padStart(2, '0');
+  const m = String(gameDate.getMinutes()).padStart(2, '0');
   const d = gameDate.getDate();
   const mo = gameDate.getMonth() + 1;
-
   const tempStr = gameTemp >= 0 ? `+${gameTemp.toFixed(1)}°C` : `${gameTemp.toFixed(1)}°C`;
   const fuelColor = vehicle.fuel < 20 ? '#ff5252' : vehicle.fuel < 50 ? '#ffb74d' : '#4caf50';
 
   hud.innerHTML = `
-    <div class="row"><span>Sana:</span><b>${d}.${mo} ${h}:${m}</b></div>
-    <div class="row"><span>Harorat:</span><b>${tempStr}</b></div>
-    <div class="row"><span>Mavsum:</span><b>${winter ? '❄️ Qish' : '☀️ Issiq'}</b></div>
-    <div class="row"><span>Pul:</span><b>$${money.toLocaleString()}</b></div>
-    <div class="row"><span>Mashina:</span><b style="font-size:11px">${vehicle.def?.name || '—'}</b></div>
-    <div class="row"><span>Yoqilg‘i:</span><b style="color:${fuelColor}">${vehicle.fuel.toFixed(0)}%</b></div>
-    <div class="row"><span>Tezlik:</span><b>${Math.round(vehicle.speed)} km/h</b></div>
-    <div class="row"><span>Holat:</span><b>${inCar ? '🚗 Mashinada' : '🚶 Piyoda'}</b></div>
+    <div class="row"><span class="lbl">Hudud</span><b>Hilol · Qarshi</b></div>
+    <div class="row"><span class="lbl">Sana</span><b>${d}.${mo} · ${h}:${m}</b></div>
+    <div class="row"><span class="lbl">Harorat</span><b>${tempStr}</b></div>
+    <div class="row"><span class="lbl">Mavsum</span><b>${winter ? '❄️ Qish' : '☀️ Issiq'}</b></div>
+    <div class="row"><span class="lbl">Pul</span><b>$${money.toLocaleString()}</b></div>
+    <div class="row"><span class="lbl">Mashina</span><b style="font-size:11px">${vehicle.def?.name || '—'}</b></div>
+    <div class="row">
+      <span class="lbl">Yoqilg‘i</span>
+      <div class="fuel-bar"><div class="fuel-fill" style="width:${vehicle.fuel}%;background:${fuelColor}"></div></div>
+      <b style="color:${fuelColor};font-size:11px">${vehicle.fuel.toFixed(0)}%</b>
+    </div>
+    <div class="row"><span class="lbl">Holat</span><b>${inCar ? '🚗 Mashinada' : '🚶 Piyoda'}</b></div>
   `;
 }
 
-// ---------- TOAST ----------
-function toast(msg) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+// =========================================================
+// MINIMAP (rasmdagi xarita shakli)
+// =========================================================
+function drawMinimap() {
+  const canvas = document.getElementById('minimap');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  // Dengiz foni
+  ctx.fillStyle = '#0e5b8c';
+  ctx.fillRect(0, 0, W, H);
+
+  // Orol (qizil chiziq ichi) — quruqlik
+  ctx.beginPath();
+  ISLAND_UV.forEach(([u, v], i) => {
+    const x = u * W, y = v * H;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = '#c9c2a6';
+  ctx.fill();
+  ctx.strokeStyle = '#e53935';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Yashil dalalar
+  ctx.fillStyle = 'rgba(140,195,110,0.75)';
+  // G‘arbiy dala
+  ctx.fillRect(0.16 * W, 0.19 * H, 0.27 * W, 0.23 * H);
+  // Sharqiy dala
+  ctx.fillRect(0.58 * W, 0.53 * H, 0.30 * W, 0.20 * H);
+
+  // Mahalla hududlari
+  ctx.fillStyle = 'rgba(225,224,218,0.8)';
+  ctx.fillRect(0.19 * W, 0.38 * H, 0.27 * W, 0.42 * H);
+  ctx.fillRect(0.45 * W, 0.12 * H, 0.22 * W, 0.34 * H);
+
+  // Daryo
+  ctx.strokeStyle = '#3ca4d8';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(0.86 * W, 0.68 * H);
+  ctx.quadraticCurveTo(0.68 * W, 0.90 * H, 0.42 * W, 0.90 * H);
+  ctx.lineTo(0.30 * W, 0.85 * H);
+  ctx.stroke();
+
+  // Asosiy yo‘l
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0.50 * W, 0.10 * H);
+  ctx.lineTo(0.47 * W, 0.28 * H);
+  ctx.lineTo(0.45 * W, 0.56 * H);
+  ctx.lineTo(0.44 * W, 0.86 * H);
+  ctx.stroke();
+
+  // Shoxobcha yo‘l
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0.475 * W, 0.25 * H);
+  ctx.lineTo(0.67 * W, 0.36 * H);
+  ctx.stroke();
+
+  // Landmarklar
+  LANDMARKS.forEach(lm => {
+    const x = lm.u * W, y = lm.v * H;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e88e5';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Salonlar (ko‘k/yashil)
+  salons.forEach(s => {
+    const u = s.position.x / WORLD + 0.5;
+    const v = s.position.z / WORLD + 0.5;
+    ctx.fillStyle = s.type === 'national' ? '#42a5f5' : '#66bb6a';
+    ctx.fillRect(u * W - 5, v * H - 5, 10, 10);
+  });
+
+  // Zapravkalar
+  fuelStations.forEach(st => {
+    const u = st.position.x / WORLD + 0.5;
+    const v = st.position.z / WORLD + 0.5;
+    ctx.fillStyle = st.type === 'petrol' ? '#e53935'
+                  : st.type === 'methane' ? '#43a047' : '#1e88e5';
+    ctx.beginPath();
+    ctx.arc(u * W, v * H, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // O‘yinchi / mashina pozitsiyasi
+  const p = inCar ? carGroup.position : playerAvatar.position;
+  const pu = p.x / WORLD + 0.5;
+  const pv = p.z / WORLD + 0.5;
+  const px = pu * W, py = pv * H;
+
+  // Yo‘nalish ko‘rsatkichi
+  const rot = inCar ? carGroup.rotation.y : playerAvatar.rotation.y;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-rot);
+  ctx.beginPath();
+  ctx.moveTo(0, -10);
+  ctx.lineTo(-6, 7);
+  ctx.lineTo(6, 7);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd54f';
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
 }
 
-// ---------- SALON UI ----------
+// =========================================================
+// PERF / TOAST / SALON / REFUEL
+// =========================================================
+function updatePerf(dt) {
+  fpsAccum += dt;
+  fpsFrames++;
+  if (fpsAccum >= 0.5) {
+    fpsValue = Math.round(fpsFrames / fpsAccum);
+    fpsAccum = 0; fpsFrames = 0;
+    const el = document.getElementById('fpsVal');
+    el.textContent = fpsValue;
+    el.className = fpsValue < 30 ? 'low' : fpsValue < 50 ? 'mid' : '';
+    document.getElementById('drawVal').textContent = drawCalls;
+  }
+}
+
+function toast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 2400);
+}
+
 function openSalonUI(salon) {
   const ui = document.getElementById('salonUI');
   const list = VEHICLES.filter(v => v.salon === salon.type);
+  const fuelLabels = { petrol:'⛽ Benzin', methane:'💚 Metan', electric:'⚡ Elektr', hybrid:'🔋 Gibrid' };
 
   let html = `<h2>${salon.name}</h2>`;
-  html += `<div class="money">💵 Hisobingiz: $${money.toLocaleString()}</div>`;
+  html += `<div class="subtitle">Avtomobil tanlang</div>`;
+  html += `<div class="money"><span>💵 Hisobingiz</span><span>$${money.toLocaleString()}</span></div>`;
 
   for (const v of list) {
-    const priceTag = v.price === 0
-      ? '<span class="price">BEPUL</span>'
-      : v.price > 0
-        ? `<span class="price ${v.fuel === 'petrol' ? 'expensive' : ''}">$${v.price.toLocaleString()}</span>`
-        : `<span class="price">${v.price.toLocaleString()}</span>`;
-    const fuelIcon = v.fuel === 'petrol' ? '⛽ Benzin'
-                   : v.fuel === 'methane' ? '💚 Metan'
-                   : v.fuel === 'electric' ? '⚡ Elektr'
-                   : '🔋 Gibrid';
+    const priceHtml = v.price === 0
+      ? '<span class="price free">BEPUL</span>'
+      : `<span class="price ${v.fuel === 'petrol' ? 'expensive' : ''}">$${v.price.toLocaleString()}</span>`;
     html += `
       <div class="car-item" data-id="${v.id}">
         <div>
           <div class="name">${v.name}</div>
-          <span class="tag">${fuelIcon} · ${v.max} km/h · acc ${v.acc}</span>
+          <div class="tag">
+            <span>${fuelLabels[v.fuel] || v.fuel}</span>
+            <span>🏁 ${v.max} km/h</span>
+            <span>⚡ ${v.acc}</span>
+          </div>
         </div>
-        ${priceTag}
-      </div>
-    `;
+        ${priceHtml}
+      </div>`;
   }
   html += `<button class="close" id="closeSalon">Yopish (Esc)</button>`;
 
@@ -1602,8 +1965,7 @@ function openSalonUI(salon) {
 
   ui.querySelectorAll('.car-item').forEach(el => {
     el.addEventListener('click', () => {
-      const id = el.dataset.id;
-      const v = VEHICLES.find(x => x.id === id);
+      const v = VEHICLES.find(x => x.id === el.dataset.id);
       if (!v) return;
       buyVehicle(v);
       closeSalonUI();
@@ -1617,51 +1979,34 @@ function closeSalonUI() {
 }
 
 function buyVehicle(v) {
-  if (money < v.price) {
-    toast('💸 Pul yetarli emas!');
-    return;
-  }
+  if (money < v.price) { toast('💸 Pul yetarli emas!', true); return; }
   money -= v.price;
+  // Eski mashina joyida saqlab, yangisini o‘sha joyga qo‘yish
+  const oldPos = carGroup.position.clone();
+  const oldRot = carGroup.rotation.y;
   buildCar(v);
+  carGroup.position.copy(oldPos);
+  carGroup.rotation.y = oldRot;
   toast(`✅ ${v.name} sotib olindi!`);
 }
 
-// ---------- REFUEL ----------
 function tryRefuel(station) {
   if (!station.open) {
-    toast(`❌ ${station.label} yopiq (sovuq < −10°C)`);
+    toast(`❌ ${station.label} yopiq (sovuq < −10°C)`, true);
     return;
   }
-
-  // Check compatibility
   const ft = vehicle.fuelType;
   let ok = false;
-  if (station.type === 'petrol' && (ft === 'petrol')) ok = true;
-  if (station.type === 'methane' && (ft === 'methane')) ok = true;
+  if (station.type === 'petrol' && ft === 'petrol') ok = true;
+  if (station.type === 'methane' && ft === 'methane') ok = true;
   if (station.type === 'electric' && (ft === 'electric' || ft === 'hybrid')) ok = true;
+  if (!ok) { toast(`❌ Bu mashina ${station.label} qabul qilmaydi`, true); return; }
+  if (vehicle.fuel >= 100) { toast('⛽ Bak to‘la'); return; }
 
-  if (!ok) {
-    toast(`❌ Bu mashina ${station.label} qabul qilmaydi`);
-    return;
-  }
-
-  if (vehicle.fuel >= 100) {
-    toast('⛽ Bak allaqachon to‘la');
-    return;
-  }
-
-  // Cost
   const pricePerUnit = station.type === 'petrol' ? 1.2
-                     : station.type === 'methane' ? 0.5
-                     : 0.8;
-  const needed = 100 - vehicle.fuel;
-  const cost = Math.ceil(needed * pricePerUnit);
-
-  if (money < cost) {
-    toast(`💸 Pul yetarli emas (kerak $${cost})`);
-    return;
-  }
-
+                     : station.type === 'methane' ? 0.5 : 0.8;
+  const cost = Math.ceil((100 - vehicle.fuel) * pricePerUnit);
+  if (money < cost) { toast(`💸 Pul yetarli emas ($${cost})`, true); return; }
   money -= cost;
   vehicle.fuel = 100;
   toast(`✅ To‘ldirildi! −$${cost}`);
