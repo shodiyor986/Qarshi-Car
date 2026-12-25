@@ -1387,67 +1387,58 @@ function updateBoats(dt, time) {
 function updateCarMovement(dt) {
   if (!inCar) return;
 
-  const forward = !!(keys['KeyW'] || keys['ArrowUp']);
-  const reverse = !!(keys['KeyS'] || keys['ArrowDown']);
-  const maxForward = vehicle.maxSpeed;
-  const maxReverse = Math.min(18, vehicle.maxSpeed * 0.28);
-  const accel = vehicle.accel;
-
-  // W — oldinga, S — avval tormoz, to‘xtagach orqaga yurish.
   if (vehicle.fuel <= 0) {
-    vehicle.speed = THREE.MathUtils.damp(vehicle.speed, 0, 10, dt);
-  } else if (forward && !reverse) {
-    if (vehicle.speed < 0) vehicle.speed = Math.min(0, vehicle.speed + accel * 1.8 * dt);
-    else vehicle.speed = Math.min(maxForward, vehicle.speed + accel * dt);
-  } else if (reverse && !forward) {
-    if (vehicle.speed > 0) vehicle.speed = Math.max(0, vehicle.speed - accel * 1.8 * dt);
-    else vehicle.speed = Math.max(-maxReverse, vehicle.speed - accel * 0.72 * dt);
+    vehicle.speed = Math.max(0, vehicle.speed - 10 * dt);
   } else {
-    vehicle.speed = THREE.MathUtils.damp(vehicle.speed, 0, 2.8, dt);
+    if (keys['KeyW'] || keys['ArrowUp']) {
+      vehicle.speed = Math.min(vehicle.maxSpeed, vehicle.speed + vehicle.accel * dt);
+    } else if (keys['KeyS'] || keys['ArrowDown']) {
+      vehicle.speed = Math.max(0, vehicle.speed - vehicle.accel * 1.6 * dt);
+    } else {
+      vehicle.speed = Math.max(0, vehicle.speed - 6 * dt);
+    }
   }
 
   let steer = 0;
   if (keys['KeyA'] || keys['ArrowLeft']) steer = 1;
   if (keys['KeyD'] || keys['ArrowRight']) steer = -1;
 
-  const direction = Math.sign(vehicle.speed);
-  const speedAbs = Math.abs(vehicle.speed);
-  if (speedAbs > 0.7) {
-    const turnRate = 1.6 * Math.min(1, speedAbs / 40);
-    // Orqaga harakatda rul ta'siri tabiiy ravishda teskari bo‘ladi.
-    carGroup.rotation.y += steer * turnRate * dt * direction;
+  if (Math.abs(vehicle.speed) > 1) {
+    const turnRate = 1.6 * Math.min(1, vehicle.speed / 40);
+    carGroup.rotation.y += steer * turnRate * dt;
   }
 
-  if (speedAbs > 0.05) {
+  if (vehicle.speed > 0) {
     _v1.set(0, 0, -1).applyQuaternion(carGroup.quaternion);
     const nextX = carGroup.position.x + _v1.x * vehicle.speed * dt;
     const nextZ = carGroup.position.z + _v1.z * vehicle.speed * dt;
 
+    // Dengizga (qizil chiziqdan tashqariga) chiqib ketmaslik
     if (isInsideIsland(nextX, nextZ, 0.94)) {
       carGroup.position.x = nextX;
       carGroup.position.z = nextZ;
     } else {
-      vehicle.speed = 0;
-      toast('🌊 Chegaradan chiqib ketmang', true);
+      vehicle.speed *= 0.3;
+      toast('🌊 Dengiz! Orqaga qayting', true);
     }
 
-    if (vehicle.fuel > 0 && speedAbs > 1) {
+    if (vehicle.fuel > 0) {
       const rate = vehicle.fuelType === 'electric' ? 0.25 : 0.45;
-      vehicle.fuel = Math.max(0, vehicle.fuel - rate * dt * (speedAbs / Math.max(1, maxForward)));
+      vehicle.fuel = Math.max(0, vehicle.fuel - rate * dt);
     }
   }
 
   carGroup.position.y = 0;
 
-  const targetTilt = steer * 0.03 * Math.min(1, speedAbs / 60) * (direction || 1);
+  const targetTilt = steer * 0.03 * Math.min(1, vehicle.speed / 60);
   carGroup.rotation.z = THREE.MathUtils.lerp(carGroup.rotation.z, targetTilt, dt * 5);
 
-  // Tezlik o‘lchagich oldinga va orqaga harakatni ko‘rsatadi.
+  // Tezlik o‘lchagich
   const speedo = document.getElementById('speedo');
-  speedo.classList.toggle('show', speedAbs > 3);
-  if (speedAbs > 3) {
-    document.getElementById('speedoNum').textContent = Math.round(speedAbs) + (vehicle.speed < 0 ? ' R' : '');
-    const pct = Math.min(1, speedAbs / maxForward);
+  speedo.classList.toggle('show', vehicle.speed > 3);
+  if (vehicle.speed > 3) {
+    document.getElementById('speedoNum').textContent = Math.round(vehicle.speed);
+    const pct = Math.min(1, vehicle.speed / vehicle.maxSpeed);
     const arc = document.getElementById('speedoArc');
     arc.style.strokeDashoffset = (301.6 * (1 - pct)).toFixed(1);
     arc.style.stroke = pct > 0.85 ? '#ff5252' : pct > 0.6 ? '#ffb74d' : '#ffd54f';
