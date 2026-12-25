@@ -1,39 +1,39 @@
 # Qarshi Car — 3D Open World
 
-Qarshi va uning atroflarida avtomobil boshqarish uchun brauzer o‘yini.
+Qarshi shahri ruhidagi brauzerda ishlaydigan 3D haydash prototipi.
 
 ## Ishga tushirish
-1. GitHub Pages'ni yoqing: Settings → Pages → Deploy from a branch → main → /(root).
-2. Sayt: https://shodiyor986.github.io/Qarshi-Car/
-3. O‘yin xaritasi uchun internet aloqasi zarur.
-
-## Hozirgi prototip
-- Three.js asosidagi 3D sahna va avtomobil boshqaruvi.
-- Uchinchi shaxs va salon kamerasi (C).
-- Telefon uchun sensorli boshqaruv tugmalari.
-- OSM Overpass orqali yo‘llar, binolar va suv yo‘llarini yuklash.
-- Taksi, yetkazib berish va yuk tashish vazifalari.
-- Pul, yoqilg‘i, mashina sotib olish va brauzerda saqlash.
-- E — avtosalon, R — eng yaqin yo‘lga qaytish, Esc — oynani yopish.
+GitHub Pages: Settings → Pages → Deploy from a branch → main → /(root).
+Sayt: https://shodiyor986.github.io/Qarshi-Car/
 
 ## Boshqaruv
-| Tugma | Vazifa |
-|---|---|
-| W / ↑ | Gaz |
-| S / ↓ | Tormoz / orqaga |
-| A / ← va D / → | Burilish |
-| Space | Qo‘l tormozi |
-| Shift | Tormoz |
-| C | Kamera rejimini almashtirish |
-| E | Avtosalon (yaqinida) |
-| R | Eng yaqin yo‘lga qaytish |
+- W / ↑: gaz yoki piyoda oldinga yurish
+- S / ↓: tormoz/orqaga yurish
+- A / ←, D / →: burilish
+- Space: qo‘l tormozi
+- Shift: tormoz
+- C: uchinchi shaxs / salon kamerasi
+- F: mashinadan tushish yoki qayta o‘tirish
+- E: avtosalon yonida salonni ochish
+- R: eng yaqin yo‘lga qaytish
 
-## Xarita va chegaralar — muhim
-Xarita ma'lumotlari OpenStreetMap'dan keladi. © OpenStreetMap contributors, ODbL 1.0.
-Hozirgi build'da hududning vaqtinchalik to‘rtburchak geofence'i ishlatiladi. Foydalanuvchi yuborgan Google Maps skrinshotidagi qora chiziqlar bir nechta uzilgan bo‘laklardan iborat; ular o‘z-o‘zidan bitta yopiq poligon hosil qilmaydi. Shuning uchun bu build hali skrinshotdagi chegara trace'ini yakuniy ko‘rinishda bajarmaydi. Keyingi xarita bosqichida tasdiqlangan yopiq poligon bo‘yicha aniq geofence, yo‘l/ko‘prik/suv obyektlari va hududiy optimizatsiya qilinadi.
+## Qo‘shilgan imkoniyatlar
+- Three.js 3D avtomobil, shaffof oynalar, salon ichki elementlari.
+- Shahar markazida protsedurali yo‘l tarmog‘i, yo‘l chiziqlari, binolar, daraxtlar va ko‘cha chiroqlari.
+- OpenStreetMap Overpass orqali haqiqiy yo‘l va bino geometriyasini yuklashga urinish.
+- Harakatlanadigan transport va piyodalar.
+- Svetoforlar va qizil chiroqdan o‘tganda 50 000 so‘m jarima.
+- Mashinadan tushib piyoda yurish va qayta mashinaga o‘tirish.
+- Avtosalon oldida ko‘rgazma avtomobillari, sotib olish va tanlash.
+- Taksi, yetkazib berish va yuk tashish vazifalari.
+- Tezlashtirilgan o‘yin vaqti, kun/tun yoritilishi.
+- 10-dekabr–10-yanvar mavsumida qor, yangi yil bezaklari ruhidagi bayram, tungi salyutlar va paqildoq effektlari; o‘yin taqvimida 31-dekabr 00:00 da maxsus salyut.
+- Pul, mashina va yoqilg‘i brauzer xotirasida saqlanadi.
 
-## Texnik eslatma
-- O‘yin Three.js CDN va OpenStreetMap Overpass xizmatiga ulanadi.
-- Overpass serverlari band bo‘lsa, xarita yuklanishi sekinlashishi yoki qayta urinish talab qilishi mumkin.
-- OSM qamrovi joylarga qarab farq qiladi; xaritadagi barcha yo‘llar, daraxtlar yoki ko‘priklar to‘liq bo‘lishi kafolatlanmaydi.
-- OSM ma'lumotlarini qayta tarqatishda ODbL shartlari va attribution talablariga rioya qiling: https://www.openstreetmap.org/copyright
+## Xarita haqida
+Xarita chegarasi hozircha vaqtinchalik geografik to‘rtburchak. Oldin yuborilgan Google Maps tasviridagi qora yo‘llar/chegara chiziqlari hali yagona aniq poligon qilib raqamlashtirilmagan. OSM qamrovi va Overpass serverining ishlashiga qarab haqiqiy yo‘llar, binolar farq qilishi mumkin. Protsedurali shahar markazi xarita serveri ishlamagan paytda ham yo‘l va shahar ko‘rinishini beradi.
+
+OSM ma'lumotlari: © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright
+
+## Eslatma
+Bu hali to‘liq fotorealistik GTA darajasidagi o‘yin emas, balki yangi shahar hayoti tizimlari qo‘shilgan ishlaydigan prototip. Keyingi bosqichlarda aniq Qarshi xarita poligoni, ko‘priklar/suv havzalari, batafsil 3D avtomobil modellari, ovozlar va optimallashtirish qo‘shiladi.
