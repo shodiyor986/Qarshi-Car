@@ -1,6 +1,6 @@
 # Qarshi Car — 3D Open World
 
-Qarshi shahri ruhidagi brauzerda ishlaydigan 3D haydash prototipi.
+Qarshi shahri va uning atrofidagi hududlarda brauzerda ishlaydigan 3D haydash o‘yini.
 
 ## Ishga tushirish
 GitHub Pages: Settings → Pages → Deploy from a branch → main → /(root).
@@ -10,6 +10,7 @@ Sayt: https://shodiyor986.github.io/Qarshi-Car/
 - W / ↑: gaz yoki piyoda oldinga yurish
 - S / ↓: tormoz/orqaga yurish
 - A / ←, D / →: burilish
+- Mobil qurilma: ekrandagi rul, gaz, tormoz va harakat tugmalari
 - Space: qo‘l tormozi
 - Shift: tormoz
 - C: uchinchi shaxs / salon kamerasi
@@ -31,12 +32,15 @@ Sayt: https://shodiyor986.github.io/Qarshi-Car/
 - Pul, mashina va yoqilg‘i brauzer xotirasida saqlanadi.
 
 ## Xarita haqida
-Xarita chegarasi hozircha vaqtinchalik geografik to‘rtburchak. Oldin yuborilgan Google Maps tasviridagi qora yo‘llar/chegara chiziqlari hali yagona aniq poligon qilib raqamlashtirilmagan. OSM qamrovi va Overpass serverining ishlashiga qarab haqiqiy yo‘llar, binolar farq qilishi mumkin. Protsedurali shahar markazi xarita serveri ishlamagan paytda ham yo‘l va shahar ko‘rinishini beradi.
+- O‘yin hududi taxminan 11.6 × 11.6 km qilib kengaytirildi; Qarshi markazi va uning atrofidagi hududlar bitta ochiq dunyoga birlashtiriladi.
+- OSM Overpass manbalaridan asosiy, mahalliy va qishloq yo‘llari, suv yo‘llari hamda nomlangan aholi punktlari yuklanadi.
+- OSM serveri yoki internet mavjud bo‘lmasa, markaziy protsedurali yo‘l tarmog‘i zaxira sifatida ishlaydi.
+- OSM ma’lumotlarining qamrovi hududga qarab farq qiladi. Bu xarita hozircha rasmiy kadastr/GIS chegarasi yoki Google Maps chizmasining to‘liq raqamli nusxasi emas; aniq chegara va barcha ko‘priklar keyingi xarita aniqlashtirish bosqichida tekshiriladi.
 
 OSM ma'lumotlari: © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright
 
 ## Eslatma
-Bu hali to‘liq fotorealistik GTA darajasidagi o‘yin emas, balki yangi shahar hayoti tizimlari qo‘shilgan ishlaydigan prototip. Keyingi bosqichlarda aniq Qarshi xarita poligoni, ko‘priklar/suv havzalari, batafsil 3D avtomobil modellari, ovozlar va optimallashtirish qo‘shiladi.
+Bu hali to‘liq fotorealistik GTA darajasidagi o‘yin emas. Hozirgi bosqichda boshqaruvdagi JavaScript xatosi tuzatildi, mobil sensorli boshqaruv qo‘shildi, xarita OSM yo‘llari va suv yo‘llari bilan kengaytirildi. Keyingi bosqichlarda ko‘priklarning fizikasi, aniq Qarshi chegaralari, batafsil 3D aktivlar, transport ovozlari va optimallashtirishni yaxshilash kerak.
 
 
 ## Haqiqiy 3D avtomobil modellari (GLB)
