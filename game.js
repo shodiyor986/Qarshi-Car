@@ -558,9 +558,9 @@ function makeLabelSprite(text, bg) {
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+  // Shadow-map rendering is disabled for stable FPS on mid-range devices.
+  renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -817,7 +817,7 @@ async function buildExpandedOSM() {
   const bbox = "38.81,65.725,38.91,65.855";
   const query = `[out:json][timeout:20];
 (
-  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track)$"](${bbox});
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${bbox});
   way["waterway"~"^(river|canal|stream)$"](${bbox});
   node["place"~"^(city|town|village|suburb|hamlet)$"](${bbox});
 );
@@ -857,14 +857,20 @@ out geom;`;
   const waterAcc = new RibbonAccumulator();
   let roadsAdded = 0, waterAdded = 0;
 
+  let acceptedWays = 0;
   for (const el of data.elements) {
     if (el.type !== "way" || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+    if (el.tags?.highway && acceptedWays >= 320) continue;
     const tags = el.tags || {};
-    const pts = el.geometry.map(p => {
+    let pts = el.geometry.map(p => {
       const q = project(p.lat, p.lon);
       return [q.x, q.z];
     });
+    if (pts.length > 80) {
+      pts = pts.filter((_, i) => i === 0 || i === pts.length - 1 || i % 4 === 0);
+    }
     if (tags.highway) {
+      acceptedWays++;
       const cls = tags.highway;
       const main = ["motorway","trunk","primary","secondary"].includes(cls);
       const width = cls === "motorway" ? 13 : cls === "trunk" ? 11 :
@@ -1339,8 +1345,10 @@ function buildIntersections() {
   scene.add(trafficLampInst);
 }
 
+let trafficUpdateAt = 0;
 function updateTrafficLights() {
-  if (!trafficLampInst || !trafficPoles.length) return;
+  if (!trafficLampInst || !trafficPoles.length || simTime - trafficUpdateAt < 0.25) return;
+  trafficUpdateAt = simTime;
   for (let i = 0; i < trafficPoles.length; i++) {
     const p = trafficPoles[i];
     const st = signalState(intersections[p.inter], p.axis);
@@ -1560,7 +1568,7 @@ function updateClouds(dt) {
 }
 
 function buildSnow() {
-  const N = 1500;
+  const N = 450;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(N * 3);
   snowVel = new Float32Array(N * 2);
@@ -1695,7 +1703,7 @@ async function buildNPCs() {
   ]);
   const templates = [tS, tH, tV];
   const palette = [0x8a8f98, 0xb0b4bb, 0x2f3b52, 0x7a2e2e, 0x2e6b4f, 0xd9d9d9];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 12; i++) {
     const run = usable[Math.floor(hashRand(i * 7.13 + 1.7) * usable.length) % usable.length];
     const tpl = templates[Math.floor(hashRand(i * 3.71 + 2.2) * 3) % 3];
     let mesh;
@@ -1887,7 +1895,7 @@ function updateDriving(dt) {
   const brake = (!blocked && (keys['ShiftLeft'] || keys['ShiftRight'])) ? 1 : 0;
   const hand = (!blocked && keys['Space']) ? 1 : 0;
   // Three.js da +yaw avtomobilni o‘ngga buradi; A/← chap, D/→ o‘ng.
-  const steer = blocked ? 0 : ((keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0));
+  const steer = blocked ? 0 : ((keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0));
 
   const maxMs = def.max / 3.6;
   const acc = def.acc * 0.45;
@@ -2566,8 +2574,10 @@ function buildMinimapBase() {
   minimapBase = c;
 }
 
+let minimapUpdateAt = 0;
 function drawMinimap() {
-  if (!minimapCtx || !minimapBase) return;
+  if (!minimapCtx || !minimapBase || simTime - minimapUpdateAt < 0.12) return;
+  minimapUpdateAt = simTime;
   const s = 0.1;
   const px = x => (x + MAP.halfW) * s;
   const pz = z => (z + MAP.halfD) * s;
