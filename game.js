@@ -556,9 +556,9 @@ function makeLabelSprite(text, bg) {
 // 7. RENDERER / SCENE / SKY
 // ============================================================
 function setupRenderer() {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   // Shadow-map rendering is disabled for stable FPS on mid-range devices.
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -860,7 +860,7 @@ out geom;`;
   let acceptedWays = 0;
   for (const el of data.elements) {
     if (el.type !== "way" || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
-    if (el.tags?.highway && acceptedWays >= 320) continue;
+    if (el.tags?.highway && acceptedWays >= 150) continue;
     const tags = el.tags || {};
     let pts = el.geometry.map(p => {
       const q = project(p.lat, p.lon);
@@ -963,7 +963,7 @@ async function buildHouses() {
   const placed = new SpatialHash(16);
 
   function tryPlace(x, z, rot) {
-    if (houses.length >= 5200) return;
+    if (houses.length >= 1800) return;
     if (!insideWithMargin(x, z, 14)) return;
     if (inGreen(x, z)) return;
     for (const poi of POIS) if (Math.hypot(x - poi.x, z - poi.z) < poi.radius + 10) return;
@@ -1568,7 +1568,7 @@ function updateClouds(dt) {
 }
 
 function buildSnow() {
-  const N = 450;
+  const N = 220;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(N * 3);
   snowVel = new Float32Array(N * 2);
@@ -1754,7 +1754,7 @@ async function buildPedestrians() {
   if (!usable.length) return;
   const gltf = await loadGLB(WORLD_GLB.pedestrian);
   const clip = gltf && gltf.animations && gltf.animations.length ? gltf.animations[0] : null;
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 8; i++) {
     const run = usable[Math.floor(hashRand(i * 9.17 + 4.4) * usable.length) % usable.length];
     const holder = new THREE.Group();
     scene.add(holder);
@@ -1896,7 +1896,7 @@ function updateDriving(dt) {
   const hand = (!blocked && keys['Space']) ? 1 : 0;
   // Three.js da +yaw avtomobilni o‘ngga buradi; A/← chap, D/→ o‘ng.
   // D/→ is positive yaw (right); A/← is negative yaw (left).
-  const steer = blocked ? 0 : ((keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0));
+  const steer = blocked ? 0 : ((keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0));
 
   const maxMs = def.max / 3.6;
   const acc = def.acc * 0.45;
@@ -2634,6 +2634,7 @@ function bindInput() {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; });
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
