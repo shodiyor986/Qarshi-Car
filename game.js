@@ -24,7 +24,7 @@ const cars=[
 let scene,camera,renderer,car,carBody,followCam=true,keys={},speed=0,heading=0,fuel=state.fuel||100;
 let playerMode=false,avatar,traffic=[],pedestrians=[],signals=[],snow=null,fireworks=[],gameDate=new Date(),gameSeconds=0,fireworkTimer=0,lastFine=0,newYearDone='',lastClock=0,carPaint=null,hemiLight=null,sunLight=null,crackerTimer=0;
 if(!((gameDate.getMonth()===11&&gameDate.getDate()>=10)||(gameDate.getMonth()===0&&gameDate.getDate()<=10)))gameDate=new Date(gameDate.getFullYear(),11,10,8,0,0);
-let roads=[],roadMeshes=[],buildings=[],mapMarkers=[],greenAreas=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0,lastVisibility=0;
+let roads=[],roadMeshes=[],buildings=[],mapMarkers=[],greenAreas=[],trees=[],job=null,jobMarker=null,salonPos=null,last=performance.now(),toastTimer=0,lastMini=0,lastVisibility=0;
 const roadData=[],buildingData=[],waterData=[];
 const save=()=>{state.fuel=fuel;localStorage.setItem(SAVE,JSON.stringify(state));};
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
@@ -181,6 +181,12 @@ function addMapLabel(x,z,label,color=0xd49a2e){
  const tex=new THREE.CanvasTexture(canvas),sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
  sprite.position.y=5;sprite.scale.set(24,6,1);group.add(sprite);group.position.set(x,0,z);scene.add(group);mapMarkers.push(group);
 }
+function addTree(x,z){
+ const g=new THREE.Group();
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,2.6,6),mat(0x76502f));trunk.position.y=1.3;g.add(trunk);
+ const crown=new THREE.Mesh(new THREE.ConeGeometry(1.7,4.2,7),mat(0x477447));crown.position.y=4.2;g.add(crown);
+ g.position.set(x,0,z);scene.add(g);trees.push(g);
+}
 function addGreenArea(points){
  if(points.length<3)return;
  const shapePts=points.map(p=>new THREE.Vector2(p.x,p.z));
@@ -202,18 +208,20 @@ function updateVisibility(){
  for(const m of buildings){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
  for(const m of mapMarkers){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
  for(const m of greenAreas){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
+ for(const m of trees){const dx=m.position.x-target.x,dz=m.position.z-target.z;m.visible=dx*dx+dz*dz<limit2}
 }
 async function loadOSM(){
- const q='[out:json][timeout:45];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street|track|pedestrian"]('+B.south+','+B.west+','+B.north+','+B.east+');way["building"]('+B.south+','+B.west+','+B.north+','+B.east+');way["waterway"]('+B.south+','+B.west+','+B.north+','+B.east+');way["landuse"~"grass|forest|recreation_ground|park"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="bus_stop"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="traffic_signals"]('+B.south+','+B.west+','+B.north+','+B.east+');node["public_transport"="platform"]('+B.south+','+B.west+','+B.north+','+B.east+'););out body geom;';
+ const q='[out:json][timeout:45];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|living_street|track|pedestrian"]('+B.south+','+B.west+','+B.north+','+B.east+');way["building"]('+B.south+','+B.west+','+B.north+','+B.east+');way["waterway"]('+B.south+','+B.west+','+B.north+','+B.east+');way["landuse"~"grass|forest|recreation_ground|park"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="bus_stop"]('+B.south+','+B.west+','+B.north+','+B.east+');node["highway"="traffic_signals"]('+B.south+','+B.west+','+B.north+','+B.east+');node["public_transport"="platform"]('+B.south+','+B.west+','+B.north+','+B.east+');node["natural"="tree"]('+B.south+','+B.west+','+B.north+','+B.east+'););out body geom;';
  const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let data=null;
  for(const url of endpoints){try{const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)});if(!r.ok)throw Error('HTTP '+r.status);data=await r.json();break}catch(e){console.warn(url,e)}}
  if(!data)throw Error('OSM server unavailable');
  let roadCount=0,buildingCount=0;
- let stopCount=0,signalCount=0,greenCount=0;
+ let stopCount=0,signalCount=0,greenCount=0,treeCount=0;
  for(const el of data.elements||[]){
   const tags=el.tags||{};
   if(el.type==='node'){
    const p=toXZ(el.lat,el.lon);
+   if(tags.natural==='tree'&&treeCount<500){addTree(p.x,p.z);treeCount++}
    if(tags.highway==='bus_stop'||tags.public_transport==='platform'){
     addMapLabel(p.x,p.z,tags.name||'AVTOBUS BEKATI',0x2477b8);stopCount++;
    }
