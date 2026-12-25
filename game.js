@@ -13,7 +13,7 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 // 1. XARITA KONFIGURATSIYASI (qarshi_map_config.js bilan bir xil)
 // ============================================================
 const MAP = {
-  width: 2600, depth: 3400, halfW: 1300, halfD: 1700,
+  width: 11600, depth: 11600, halfW: 5800, halfD: 5800,
   outerColor: 0x0f9fe0,
   cityColor: 0xf2ead8,
   greenColor: 0xd7f0cf,
@@ -24,12 +24,12 @@ const MAP = {
   padColor: 0x8f8f95
 };
 
+// Qarshi markazi va atrofidagi tuman/qishloqlar uchun kengaytirilgan hudud.
 const CITY_POLYGON = [
-  [-728, -1326], [-520, -1462], [-130, -1564], [ 260, -1632],
-  [ 598, -1564], [ 728, -1360], [ 858,  -850], [ 962,  -170],
-  [ 936,   510], [ 858,  1190], [ 780,  1394], [ 390,  1496],
-  [-130,  1530], [-520,  1496], [-624,  1292], [-650,   748],
-  [-676,   170], [-689,  -408], [-702,  -952]
+  [-4100, -5200], [-1800, -5700], [1200, -5600], [3900, -5000],
+  [5500, -3000], [5700, -500], [5400, 2300], [4100, 4700],
+  [1600, 5600], [-1300, 5700], [-3900, 4900], [-5500, 2500],
+  [-5700, -700], [-5200, -3600]
 ];
 
 const GREEN_ZONES = [
@@ -66,7 +66,7 @@ const POIS = [
 ];
 
 const SPAWN = { x: -80, z: 1200, heading: Math.PI };
-const VIEW = { cameraFar: 9000, fogNear: 500, fogFar: 4600 };
+const VIEW = { cameraFar: 14000, fogNear: 900, fogFar: 8200 };
 
 // Qo'shimcha avtosalonlar (biri milliy, biri elektr)
 const SALON_SPOTS = [
@@ -805,6 +805,125 @@ function buildRoadNetwork() {
       roadIndex.add(_v1.x, _v1.z, { x: _v1.x, z: _v1.z, dirX: _v2.x, dirZ: _v2.z, hw: run.width / 2 + 3 });
     }
   }
+}
+
+
+// ============================================================
+// QARSHI-EXPAND: OpenStreetMap yo‘llari, suv yo‘llari va aholi punktlari
+// Hudud: Qarshi markazidan taxminan 11.6 x 11.6 km.
+// OSM ishlamasa, asosiy protsedurali yo‘llar zaxira sifatida qoladi.
+// ============================================================
+async function buildExpandedOSM() {
+  const bbox = "38.81,65.725,38.91,65.855";
+  const query = `[out:json][timeout:20];
+(
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track)$"](${bbox});
+  way["waterway"~"^(river|canal|stream)$"](${bbox});
+  node["place"~"^(city|town|village|suburb|hamlet)$"](${bbox});
+);
+out geom;`;
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter?data=",
+    "https://overpass.kumi.systems/api/interpreter?data="
+  ];
+  let data = null;
+  for (const endpoint of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      const response = await fetch(endpoint + encodeURIComponent(query), {
+        signal: controller.signal,
+        headers: { "Accept": "application/json" }
+      });
+      clearTimeout(timer);
+      if (!response.ok) continue;
+      const json = await response.json();
+      if (Array.isArray(json.elements)) { data = json; break; }
+    } catch (err) {
+      console.warn("[Qarshi OSM] Manba vaqtincha ishlamadi:", err);
+    }
+  }
+  if (!data) {
+    console.warn("[Qarshi OSM] Tarmoq ma’lumoti olinmadi; zaxira yo‘llar ishlatiladi.");
+    toast("Xarita serveri javob bermadi — zaxira yo‘llar ishlayapti", "#ffd27a");
+    return false;
+  }
+
+  const project = (lat, lon) => ({
+    x: (lon - 65.79) * 87400,
+    z: (38.86 - lat) * 111000
+  });
+  const roadAcc = new RibbonAccumulator();
+  const waterAcc = new RibbonAccumulator();
+  let roadsAdded = 0, waterAdded = 0;
+
+  for (const el of data.elements) {
+    if (el.type !== "way" || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+    const tags = el.tags || {};
+    const pts = el.geometry.map(p => {
+      const q = project(p.lat, p.lon);
+      return [q.x, q.z];
+    });
+    if (tags.highway) {
+      const cls = tags.highway;
+      const main = ["motorway","trunk","primary","secondary"].includes(cls);
+      const width = cls === "motorway" ? 13 : cls === "trunk" ? 11 :
+        cls === "primary" ? 9 : cls === "secondary" ? 7.5 :
+        cls === "tertiary" ? 6 : cls === "track" ? 3.5 :
+        cls === "service" ? 3.2 : 4.5;
+      const runs = clipPolyline(pts, 0, 14);
+      for (const points of runs) {
+        const run = { points, width, main, axis: "osm" };
+        finalizeRun(run);
+        if (run.length < 18) continue;
+        roadRuns.push(run);
+        roadAcc.add(points, width, 0.058);
+        for (let d = 0; d <= run.length; d += 10) {
+          sampleRun(run, d, _v1, _v2);
+          roadIndex.add(_v1.x, _v1.z, {
+            x: _v1.x, z: _v1.z, dirX: _v2.x, dirZ: _v2.z,
+            hw: width / 2 + 3
+          });
+        }
+        roadsAdded++;
+      }
+    } else if (tags.waterway) {
+      const width = tags.waterway === "river" ? 9 : tags.waterway === "canal" ? 5 : 2.8;
+      for (const points of clipPolyline(pts, 0, 18)) {
+        if (points.length < 2) continue;
+        waterAcc.add(points, width, 0.015);
+        waterAdded++;
+      }
+    }
+  }
+
+  if (roadsAdded) {
+    scene.add(roadAcc.toMesh(new THREE.MeshStandardMaterial({
+      color: 0x41464d, roughness: 0.94, side: THREE.DoubleSide
+    })));
+  }
+  if (waterAdded) {
+    scene.add(waterAcc.toMesh(new THREE.MeshStandardMaterial({
+      color: 0x168fc2, roughness: 0.28, metalness: 0.12,
+      transparent: true, opacity: 0.9, side: THREE.DoubleSide
+    })));
+  }
+
+  for (const el of data.elements) {
+    if (el.type !== "node" || !el.tags?.name) continue;
+    const place = el.tags.place;
+    if (!place) continue;
+    const p = project(el.lat, el.lon);
+    if (!insideWithMargin(p.x, p.z, 8)) continue;
+    const label = makeLabelSprite(el.tags.name, "rgba(20,42,58,.82)");
+    label.position.set(p.x, 20, p.z);
+    label.scale.set(place === "city" || place === "town" ? 30 : 20, 7, 1);
+    scene.add(label);
+  }
+
+  console.log(`[Qarshi OSM] ${roadsAdded} yo‘l bo‘lagi, ${waterAdded} suv yo‘li qo‘shildi.`);
+  toast("Qarshi va atrof hududlar xaritasi yuklandi", "#7CFC9A");
+  return roadsAdded > 0;
 }
 
 // ============================================================
@@ -1792,7 +1911,7 @@ function updateDriving(dt) {
 
   const speedFrac = Math.abs(state.speed) / maxMs;
   const steerF = clamp(Math.abs(state.speed) / 6, 0, 1);
-  state.yaw += steer * 2.1 * steerF * dt * (state.speed >= 0 ? 1 : -1) * (1 - 0.45 * speedF);
+  state.yaw += steer * 2.1 * steerF * dt * (state.speed >= 0 ? 1 : -1) * (1 - 0.45 * speedFrac);
 
   const fx = Math.sin(state.yaw), fz = Math.cos(state.yaw);
   state.pos.x += fx * state.speed * dt;
@@ -1966,6 +2085,53 @@ function el(tag, css, id) {
   return e;
 }
 
+
+function createMobileControls() {
+  if (document.getElementById("mobileControls")) return;
+  const root = el("div", "", "mobileControls");
+  root.className = "mobile-controls";
+  const makeButton = (label, key, extra = "") => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mobile-control " + extra;
+    b.textContent = label;
+    b.dataset.key = key;
+    const down = (e) => {
+      e.preventDefault();
+      keys[key] = true;
+      if (key === "KeyE" || key === "KeyF" || key === "KeyC") pressed.add(key);
+      b.classList.add("active");
+      if (b.setPointerCapture && e.pointerId !== undefined) b.setPointerCapture(e.pointerId);
+    };
+    const up = (e) => {
+      if (e) e.preventDefault();
+      keys[key] = false;
+      b.classList.remove("active");
+    };
+    b.addEventListener("pointerdown", down);
+    b.addEventListener("pointerup", up);
+    b.addEventListener("pointercancel", up);
+    b.addEventListener("lostpointercapture", up);
+    b.addEventListener("contextmenu", e => e.preventDefault());
+    return b;
+  };
+  const steer = document.createElement("div");
+  steer.className = "mobile-steer";
+  steer.append(makeButton("◀", "KeyA"), makeButton("▶", "KeyD"));
+  const drive = document.createElement("div");
+  drive.className = "mobile-drive";
+  drive.append(makeButton("GAZ", "KeyW", "gas"), makeButton("TORMOZ", "KeyS", "brake"));
+  const actions = document.createElement("div");
+  actions.className = "mobile-actions";
+  actions.append(
+    makeButton("TUSHISH", "KeyF", "action"),
+    makeButton("INTERAKSIYA", "KeyE", "action"),
+    makeButton("KAMERA", "KeyC", "action")
+  );
+  root.append(steer, drive, actions);
+  document.body.appendChild(root);
+}
+
 function ensureUI() {
   moneyEl = document.getElementById('money');
   if (!moneyEl) {
@@ -2005,6 +2171,7 @@ function ensureUI() {
   minimapCanvas.width = 260;
   minimapCanvas.height = 340;
   minimapCtx = minimapCanvas.getContext('2d');
+  createMobileControls();
 }
 
 function toast(msg, color = '#ffffff') {
@@ -2312,7 +2479,10 @@ function loadGame() {
 // ============================================================
 function updateHUD(dt) {
   if (moneyEl) moneyEl.textContent = fmtMoney(state.money) + ' so‘m';
-  if (speedoEl) speedoEl.textContent = Math.round(Math.abs(state.speed) * 3.6) + ' KM/H';
+  if (speedoEl) {
+    speedoEl.textContent = Math.round(Math.abs(state.speed) * 3.6) + ' KM/H';
+    speedoEl.classList.toggle('show', state.inCar);
+  }
   if (extraLine1) {
     const hour = Math.floor(gameTime / 3600) % 24;
     const min = Math.floor((gameTime % 3600) / 60);
@@ -2542,6 +2712,7 @@ async function init() {
   buildSea();
   buildCityGround();
   buildRoadNetwork();
+  await buildExpandedOSM();
   buildIntersections();
   buildSalons();
   buildStations();
