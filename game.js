@@ -1895,7 +1895,8 @@ function updateDriving(dt) {
   const brake = (!blocked && (keys['ShiftLeft'] || keys['ShiftRight'])) ? 1 : 0;
   const hand = (!blocked && keys['Space']) ? 1 : 0;
   // Three.js da +yaw avtomobilni o‘ngga buradi; A/← chap, D/→ o‘ng.
-  const steer = blocked ? 0 : ((keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0));
+  // D/→ is positive yaw (right); A/← is negative yaw (left).
+  const steer = blocked ? 0 : ((keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0));
 
   const maxMs = def.max / 3.6;
   const acc = def.acc * 0.45;
