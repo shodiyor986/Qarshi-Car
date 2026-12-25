@@ -1,60 +1,39 @@
-# 🚗 Qarshi Car — 3D brauzer o'yini
+# Qarshi Car — 3D Open World
 
-Qarshi shahri xaritasi asosida yaratilgan 3D o'yin. Mashinada shaharni aylaning, turli ishlarni bajaring, pul ishlang va avtosalondan yangi mashina sotib oling.
-
-## Fayllar
-
-```
-Qarshi-Car/
-├── index.html   — asosiy sahifa
-├── style.css    — interfeys (HUD, xarita, salon oynasi)
-├── game.js      — o'yin mantiqi (3D, mashina, ishlar, salon)
-└── README.md
-```
+Qarshi va uning atroflarida avtomobil boshqarish uchun brauzer o‘yini.
 
 ## Ishga tushirish
+1. GitHub Pages'ni yoqing: Settings → Pages → Deploy from a branch → main → /(root).
+2. Sayt: https://shodiyor986.github.io/Qarshi-Car/
+3. O‘yin xaritasi uchun internet aloqasi zarur.
 
-**1-usul:** `index.html` faylini brauzerda oching (Chrome, Edge, Firefox).
-
-**2-usul (GitHub Pages orqali onlayn):**
-1. Fayllarni `shodiyor986/Qarshi-Car` repozitoriyasiga yuklang.
-2. Repozitoriyada **Settings → Pages** bo'limiga kiring.
-3. **Source:** `Deploy from a branch`, **Branch:** `main`, papka `/ (root)` — **Save** tugmasini bosing.
-4. Bir necha daqiqadan so'ng o'yin manzili: `https://shodiyor986.github.io/Qarshi-Car/`
-
-> Eslatma: o'yin 3D kutubxona (Three.js) ni CDN orqali yuklaydi, shuning uchun internet kerak.
+## Hozirgi prototip
+- Three.js asosidagi 3D sahna va avtomobil boshqaruvi.
+- Uchinchi shaxs va salon kamerasi (C).
+- Telefon uchun sensorli boshqaruv tugmalari.
+- OSM Overpass orqali yo‘llar, binolar va suv yo‘llarini yuklash.
+- Taksi, yetkazib berish va yuk tashish vazifalari.
+- Pul, yoqilg‘i, mashina sotib olish va brauzerda saqlash.
+- E — avtosalon, R — eng yaqin yo‘lga qaytish, Esc — oynani yopish.
 
 ## Boshqaruv
-
 | Tugma | Vazifa |
 |---|---|
-| `W` / `↑` | Gaz |
-| `S` / `↓` | Tormoz / orqaga yurish |
-| `A` `D` / `←` `→` | Burilish |
-| `Space` | Qo'l tormozi (drift uchun) |
-| `E` | Avtosalonga kirish (salon yaqinida) |
-| `X` | Joriy ishni bekor qilish |
-| `R` | Mashinani eng yaqin yo'lga qaytarish |
-| `Esc` | Oynani yopish |
+| W / ↑ | Gaz |
+| S / ↓ | Tormoz / orqaga |
+| A / ← va D / → | Burilish |
+| Space | Qo‘l tormozi |
+| Shift | Tormoz |
+| C | Kamera rejimini almashtirish |
+| E | Avtosalon (yaqinida) |
+| R | Eng yaqin yo‘lga qaytish |
 
-## O'yin
+## Xarita va chegaralar — muhim
+Xarita ma'lumotlari OpenStreetMap'dan keladi. © OpenStreetMap contributors, ODbL 1.0.
+Hozirgi build'da hududning vaqtinchalik to‘rtburchak geofence'i ishlatiladi. Foydalanuvchi yuborgan Google Maps skrinshotidagi qora chiziqlar bir nechta uzilgan bo‘laklardan iborat; ular o‘z-o‘zidan bitta yopiq poligon hosil qilmaydi. Shuning uchun bu build hali skrinshotdagi chegara trace'ini yakuniy ko‘rinishda bajarmaydi. Keyingi xarita bosqichida tasdiqlangan yopiq poligon bo‘yicha aniq geofence, yo‘l/ko‘prik/suv obyektlari va hududiy optimizatsiya qilinadi.
 
-- **Taksi** (sariq belgi): yo'lovchini oling va manziliga (yashil belgi) olib boring.
-- **Yetkazib berish** (ko'k belgi): posilkani oling va belgilangan vaqt ichida mijozga yetkazing. Tez yetkazsangiz bonus olasiz.
-- **Avtosalon** (qizil bino, shaharning shimoli-sharqida): Nexia 3, Cobalt, Gentra, Malibu va Sport GT mashinalarini sotib oling yoki almashtiring.
-- O'yin holati (pul va mashinalar) brauzerda saqlanadi.
-- Yuqori o'ng burchakdagi xaritada ish belgilari va mashinangiz ko'rinadi.
-
-## Sozlash
-
-- Yo'llar `game.js` faylidagi `RING_PX` va `HIGHWAY_PX` massivlari bilan belgilangan (xaritadagi piksel koordinatalari).
-- Avtosalon joyi: `SALON_PX`.
-- Mashinalar ro'yxati va narxlari: `CARS` massivi.
-- Ish mukofotlari: `spawnJob` va `completeJob` funksiyalarida.
-
-## Keyingi yaxshilashlar (g'oyalar)
-
-- Telefon uchun ekrandagi tugmalar (touch boshqaruv)
-- Shahar trafigi (boshqa mashinalar)
-- Yangi ish turlari (politsiya, tez yordam, yo'lovchi tashish)
-- Ovoz effektlari va tungi rejim
+## Texnik eslatma
+- O‘yin Three.js CDN va OpenStreetMap Overpass xizmatiga ulanadi.
+- Overpass serverlari band bo‘lsa, xarita yuklanishi sekinlashishi yoki qayta urinish talab qilishi mumkin.
+- OSM qamrovi joylarga qarab farq qiladi; xaritadagi barcha yo‘llar, daraxtlar yoki ko‘priklar to‘liq bo‘lishi kafolatlanmaydi.
+- OSM ma'lumotlarini qayta tarqatishda ODbL shartlari va attribution talablariga rioya qiling: https://www.openstreetmap.org/copyright
