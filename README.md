@@ -50,3 +50,22 @@ O‘yin avtomobillari Three.js GLTFLoader orqali tashqi GLB manbalaridan yuklana
 **Muhim:** bu bepul CC0 modellar avtomobil sinfiga mos umumiy 3D kuzovlardir; ular Damas, Matiz, Nexia, Lacetti, Prius, BYD yoki Tesla zavodining aynan original CAD modellari emas. Aniq marka/kuzov nusxasi topilganda MODEL_URLS xaritasiga alohida GLB URL qo‘shib almashtirish mumkin. Modellar tashqi CDN’dan yuklangani uchun o‘yin ishlayotganda internet aloqasi kerak.
 
 GLB yuklanmasa, o‘yin to‘xtab qolmasligi uchun avvalgi yengil fallback model ko‘rsatiladi.
+
+## 3D shahar aktivlari
+
+O‘yin shahar muhitida quyidagi tashqi GLB/GLTF modellarni yuklaydi:
+
+- Uylar: Kenney City Kit Commercial (CC0) — Screenrove GLB.
+- Daraxtlar: Kenney Nature Kit — Verdagris GLB.
+- Ko‘cha chiroqlari: Polyfork Street-lamp.
+- Svetoforlar: Polyfork Traffic-light; qizil/sariq/yashil chiroqlar o‘yin ichida navbat bilan yonadi.
+- Zapravka nasoslari: Polyfork Gas-pump.
+- Yo‘l belgilari: Polyfork Road Sign Post.
+- Piyodalar: Polyfork Man Walking (skelet va yurish animatsiyasi mavjud).
+- Osmon: gradient sky dome, harakatlanuvchi 3D bulutlar.
+- Qor: kamera atrofida yangilanadigan zarracha tizimi.
+- Yo‘llar: asfalt, chet chiziqlari va uzilgan markaziy chiziqlar.
+
+Tashqi modellar internet orqali yuklanadi. Model yuklanmasa, o‘yin zaxira geometriyani ko‘rsatadi. Birinchi yuklanishda ayrim obyektlar kechroq paydo bo‘lishi mumkin. GLB manbalari va litsenziyalarini manba sahifalarida tekshiring.
+
+Mashina GLB modellari ichidagi old-orqa yo‘nalish tuzatildi: modelning burni harakat yo‘nalishiga qaraydi, kamera esa orqadan ergashadi.
