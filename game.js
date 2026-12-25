@@ -230,13 +230,20 @@ function startCityAudio() {
   if (!AC) return;
   audioCtx = new AC();
   audioMaster = audioCtx.createGain();
-  audioMaster.gain.value = 0.16;
+  audioMaster.gain.value = 0.24;
   audioMaster.connect(audioCtx.destination);
   const engine = audioCtx.createOscillator();
   const engineGain = audioCtx.createGain();
   engine.type = 'sawtooth';
   engine.frequency.value = 54;
   engineGain.gain.value = 0.018;
+  const ambientOsc = audioCtx.createOscillator();
+  const ambientGain = audioCtx.createGain();
+  ambientOsc.type = 'sine';
+  ambientOsc.frequency.value = 92;
+  ambientGain.gain.value = 0.006;
+  ambientOsc.connect(ambientGain).connect(audioMaster);
+  ambientOsc.start();
   engine.connect(engineGain).connect(audioMaster);
   engine.start();
   audioStarted = true;
@@ -688,7 +695,7 @@ function buildSky() {
       }
     `
   });
-  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(5200, 24, 16), skyMat);
+  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2450, 32, 20), skyMat);
   skyMesh.renderOrder = -10;
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
@@ -757,11 +764,11 @@ function updateSky(dt) {
 
   skyMesh.position.copy(camera.position);
 
-  sunDisc.position.copy(camera.position).addScaledVector(sunDir, 4300);
+  sunDisc.position.copy(camera.position).addScaledVector(sunDir, 2380);
   sunDisc.visible = elev > -0.2;
 
   const mDir = _moonDir.set(-Math.cos(theta) * 0.8, Math.max(-elev, 0.12), -0.35).normalize();
-  moonDisc.position.copy(camera.position).addScaledVector(mDir, 4300);
+  moonDisc.position.copy(camera.position).addScaledVector(mDir, 2380);
   moonDisc.visible = nightF > 0.25;
 
   // Bulut quyosh yoki oy yo‘nalishini to‘sib qolsa, disk xira ko‘rinadi.
@@ -785,7 +792,7 @@ function updateSky(dt) {
   moonDisc.material.opacity = moonCovered ? 0.12 : 0.92;
 
   // Chiroqlar va uy derazalari
-  const lampsOn = nightF > 0.32;
+  const lampsOn = nightF > 0.24;
   if (lampGlowMat) lampGlowMat.color.setHex(lampsOn ? 0xffd47a : 0x6e6a5c);
   if (houseWindowInst && houseWindowsOn !== lampsOn) {
     houseWindowsOn = lampsOn;
@@ -801,7 +808,7 @@ function updateSky(dt) {
   }
 
   // Salyutlar
-  if (nightF > 0.62 && rockets.length < 4 && explosions.length < 6) {
+  if (nightF > 0.48 && rockets.length < 4 && explosions.length < 6) {
     if (!updateSky._fw || simTime - updateSky._fw > 1.8) {
       updateSky._fw = simTime;
       spawnRocket();
@@ -1472,7 +1479,7 @@ function updateNearbyStreetLights() {
   if (!localStreetLights.length || !lampGlowPositions.length || simTime-lastNearbyLightUpdate<0.45) return;
   lastNearbyLightUpdate=simTime;
   const focus=state.inCar?state.pos:(avatar?avatar.pos:state.pos);
-  const night=state.nightF>0.32;
+  const night=state.nightF>0.24;
   const chosen=[];
   for (let i=0;i<lampGlowPositions.length;i++) {
     const p=lampGlowPositions[i];
@@ -1482,7 +1489,7 @@ function updateNearbyStreetLights() {
   chosen.sort((a,b)=>a.d-b.d);
   for(let i=0;i<localStreetLights.length;i++) {
     const l=localStreetLights[i], item=chosen[i];
-    l.intensity=night&&item?22:0;
+    l.intensity=night&&item?34:0;
     if(item) l.position.set(item.p.x,item.p.y,item.p.z);
     else l.position.y=-100;
   }
@@ -1685,20 +1692,20 @@ function updateBoats(dt) {
 
 function buildClouds() {
   clouds = [];
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false });
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false });
   const focus = state.pos;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 14; i++) {
     const g = new THREE.Group();
     const n = 4 + Math.floor(Math.random() * 3);
     for (let k = 0; k < n; k++) {
-      const s = 14 + Math.random() * 16;
+      const s = 18 + Math.random() * 22;
       const m = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), mat);
       m.scale.y = 0.38;
       m.position.set((Math.random() - 0.5) * 46, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 26);
       g.add(m);
     }
     const a = i / 10 * Math.PI * 2;
-    g.position.set(focus.x + Math.cos(a) * (350 + Math.random()*350), 125 + Math.random()*65, focus.z + Math.sin(a) * (350 + Math.random()*350));
+    g.position.set(focus.x + Math.cos(a) * (260 + Math.random()*430), 145 + Math.random()*90, focus.z + Math.sin(a) * (260 + Math.random()*430));
     scene.add(g);
     clouds.push(g);
   }
@@ -1839,6 +1846,24 @@ function updateFireworks(dt) {
   }
 }
 
+function nearbyRoadRuns(minLength = 70, maxDistance = 900) {
+  const result = [];
+  for (const run of roadRuns) {
+    if (run.length < minLength) continue;
+    let bestD2 = Infinity, bestDist = 0, travelled = 0;
+    for (let i = 0; i < run.points.length; i++) {
+      const pt = run.points[i];
+      const dx = pt[0] - SPAWN.x, dz = pt[1] - SPAWN.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; bestDist = run.cum[i] || travelled; }
+      if (i < run.points.length - 1) travelled += Math.hypot(run.points[i+1][0]-pt[0], run.points[i+1][1]-pt[1]);
+    }
+    if (bestD2 <= maxDistance * maxDistance) result.push({ run, dist: bestDist, d2: bestD2 });
+  }
+  result.sort((a,b) => a.d2 - b.d2);
+  return result;
+}
+
 // ============================================================
 // 14. NPC TRANSPORT VA PIYODALAR
 // ============================================================
@@ -1852,8 +1877,11 @@ async function buildNPCs() {
   ]);
   const templates = [tS, tH, tV];
   const palette = [0x8a8f98, 0xb0b4bb, 0x2f3b52, 0x7a2e2e, 0x2e6b4f, 0xd9d9d9];
-  for (let i = 0; i < 10; i++) {
-    const run = usable[Math.floor(hashRand(i * 7.13 + 1.7) * usable.length) % usable.length];
+  const near = nearbyRoadRuns(140, 950);
+  const trafficPool = near.length ? near : usable.map(run => ({ run, dist: run.length * 0.5 }));
+  for (let i = 0; i < 18; i++) {
+    const pick = trafficPool[i % trafficPool.length];
+    const run = pick.run;
     const tpl = templates[Math.floor(hashRand(i * 3.71 + 2.2) * 3) % 3];
     let mesh;
     if (tpl) mesh = tpl.clone(true);
@@ -1862,7 +1890,7 @@ async function buildNPCs() {
     scene.add(mesh);
     npcCars.push({
       run,
-      dist: hashRand(i * 11.7 + 3.3) * run.length,
+      dist: clamp(pick.dist + (i - 8) * 18, 0, run.length),
       dir: hashRand(i * 5.3 + 9.1) < 0.5 ? 1 : -1,
       speed: 7 + hashRand(i * 13.1 + 5.9) * 6,
       lane: run.width * 0.24,
@@ -1903,8 +1931,11 @@ async function buildPedestrians() {
   if (!usable.length) return;
   const gltf = await loadGLB(WORLD_GLB.pedestrian);
   const clip = gltf && gltf.animations && gltf.animations.length ? gltf.animations[0] : null;
-  for (let i = 0; i < 12; i++) {
-    const run = usable[Math.floor(hashRand(i * 9.17 + 4.4) * usable.length) % usable.length];
+  const near = nearbyRoadRuns(70, 900);
+  const pedestrianPool = near.length ? near : usable.map(run => ({ run, dist: run.length * 0.5 }));
+  for (let i = 0; i < 18; i++) {
+    const pick = pedestrianPool[i % pedestrianPool.length];
+    const run = pick.run;
     const holder = new THREE.Group();
     scene.add(holder);
     if (gltf) {
@@ -1933,7 +1964,8 @@ async function buildPedestrians() {
     }
     peds.push({
       run,
-      dist: hashRand(i * 6.7 + 8.8) * run.length,
+      dist: clamp(pick.dist + (i - 8) * 12, 0, run.length),
+      nextCracker: 5 + hashRand(i * 7.9 + 2.1) * 18,
       dir: hashRand(i * 4.3 + 7.7) < 0.5 ? 1 : -1,
       speed: 1.1 + hashRand(i * 8.1 + 2.6) * 0.6,
       holder
@@ -1949,7 +1981,9 @@ function buildBicycles() {
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.9 });
   const riderMat = new THREE.MeshStandardMaterial({ color: 0x2772ad, roughness: 0.85 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b58e, roughness: 0.9 });
-  for (let i = 0; i < 6; i++) {
+  const near = nearbyRoadRuns(100, 1000);
+  const bikePool = near.length ? near : usable.map(run => ({ run, dist: run.length * 0.5 }));
+  for (let i = 0; i < 10; i++) {
     const bike = new THREE.Group();
     for (const z of [-0.72, 0.72]) {
       const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 6, 14), tireMat);
@@ -1972,8 +2006,9 @@ function buildBicycles() {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.15,8,7),skinMat);
     head.position.set(0,1.72,0.08); bike.add(head);
     scene.add(bike);
-    const run=usable[Math.floor(hashRand(i*5.71+8.2)*usable.length)%usable.length];
-    bicycles.push({run,dist:hashRand(i*8.17+2.4)*run.length,dir:hashRand(i*4.9+3.1)<0.5?1:-1,speed:3.2+hashRand(i*7.3+1.2)*1.8,mesh:bike});
+    const pick=bikePool[i%bikePool.length];
+    const run=pick.run;
+    bicycles.push({run,dist:clamp(pick.dist+(i-4)*20,0,run.length),dir:hashRand(i*4.9+3.1)<0.5?1:-1,speed:3.2+hashRand(i*7.3+1.2)*1.8,mesh:bike});
   }
 }
 
@@ -2002,6 +2037,17 @@ function updatePedestrians(dt) {
     const off = p.run.width / 2 + 2.1;
     p.holder.position.set(tmpPos.x + rx * off, 0, tmpPos.z + rz * off);
     p.holder.rotation.y = Math.atan2(fx, fz);
+    if (state.nightF > 0.45 && simTime > (p.nextCracker || 0)) {
+      p.nextCracker = simTime + 9 + Math.random() * 18;
+      const pop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffc75a }));
+      pop.position.set(p.holder.position.x + (Math.random() - 0.5) * 2, 0.9, p.holder.position.z + 0.5);
+      scene.add(pop);
+      const flash = new THREE.PointLight(0xff9b38, 5, 12, 2);
+      flash.position.copy(pop.position);
+      scene.add(flash);
+      setTimeout(() => { scene.remove(pop); scene.remove(flash); pop.geometry.dispose(); pop.material.dispose(); }, 180);
+      playCrackerSound();
+    }
   }
 }
 
