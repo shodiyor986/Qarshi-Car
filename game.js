@@ -66,7 +66,7 @@ const POIS = [
 ];
 
 const SPAWN = { x: -80, z: 1200, heading: Math.PI };
-const VIEW = { cameraFar: 14000, fogNear: 900, fogFar: 8200 };
+const VIEW = { cameraFar: 6200, fogNear: 420, fogFar: 3600 };
 
 // Qo'shimcha avtosalonlar (biri milliy, biri elektr)
 const SALON_SPOTS = [
@@ -558,11 +558,11 @@ function makeLabelSprite(text, bg) {
 function setupRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.78));
   // Shadow-map rendering is disabled for stable FPS on mid-range devices.
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1.05;
   document.body.appendChild(renderer.domElement);
 }
@@ -860,13 +860,13 @@ out geom;`;
   let acceptedWays = 0;
   for (const el of data.elements) {
     if (el.type !== "way" || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
-    if (el.tags?.highway && acceptedWays >= 150) continue;
+    if (el.tags?.highway && acceptedWays >= 70) continue;
     const tags = el.tags || {};
     let pts = el.geometry.map(p => {
       const q = project(p.lat, p.lon);
       return [q.x, q.z];
     });
-    if (pts.length > 80) {
+    if (pts.length > 40) {
       pts = pts.filter((_, i) => i === 0 || i === pts.length - 1 || i % 4 === 0);
     }
     if (tags.highway) {
@@ -963,7 +963,7 @@ async function buildHouses() {
   const placed = new SpatialHash(16);
 
   function tryPlace(x, z, rot) {
-    if (houses.length >= 1800) return;
+    if (houses.length >= 650) return;
     if (!insideWithMargin(x, z, 14)) return;
     if (inGreen(x, z)) return;
     for (const poi of POIS) if (Math.hypot(x - poi.x, z - poi.z) < poi.radius + 10) return;
@@ -1075,9 +1075,9 @@ async function buildTrees() {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     }
-    for (let x = minX; x <= maxX; x += 15) {
-      for (let z = minZ; z <= maxZ; z += 15) {
-        if (hashRand(x * 0.31 + z * 0.17 + zi * 5.3) > 0.58) continue;
+    for (let x = minX; x <= maxX; x += 28) {
+      for (let z = minZ; z <= maxZ; z += 28) {
+        if (hashRand(x * 0.31 + z * 0.17 + zi * 5.3) > 0.62) continue;
         const px = x + (hashRand(x * 0.71 + z * 0.23) - 0.5) * 9;
         const pz = z + (hashRand(x * 0.53 + z * 0.37) - 0.5) * 9;
         if (!pointInPolygon(px, pz, zone)) continue;
@@ -1544,7 +1544,7 @@ function updateBoats(dt) {
 function buildClouds() {
   clouds = [];
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 5; i++) {
     const g = new THREE.Group();
     const n = 4 + Math.floor(Math.random() * 3);
     for (let k = 0; k < n; k++) {
@@ -1568,7 +1568,7 @@ function updateClouds(dt) {
 }
 
 function buildSnow() {
-  const N = 220;
+  const N = 90;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(N * 3);
   snowVel = new Float32Array(N * 2);
@@ -1703,7 +1703,7 @@ async function buildNPCs() {
   ]);
   const templates = [tS, tH, tV];
   const palette = [0x8a8f98, 0xb0b4bb, 0x2f3b52, 0x7a2e2e, 0x2e6b4f, 0xd9d9d9];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 4; i++) {
     const run = usable[Math.floor(hashRand(i * 7.13 + 1.7) * usable.length) % usable.length];
     const tpl = templates[Math.floor(hashRand(i * 3.71 + 2.2) * 3) % 3];
     let mesh;
@@ -1754,7 +1754,7 @@ async function buildPedestrians() {
   if (!usable.length) return;
   const gltf = await loadGLB(WORLD_GLB.pedestrian);
   const clip = gltf && gltf.animations && gltf.animations.length ? gltf.animations[0] : null;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 4; i++) {
     const run = usable[Math.floor(hashRand(i * 9.17 + 4.4) * usable.length) % usable.length];
     const holder = new THREE.Group();
     scene.add(holder);
@@ -1896,7 +1896,7 @@ function updateDriving(dt) {
   const hand = (!blocked && keys['Space']) ? 1 : 0;
   // Three.js da +yaw avtomobilni o‘ngga buradi; A/← chap, D/→ o‘ng.
   // D/→ is positive yaw (right); A/← is negative yaw (left).
-  const steer = blocked ? 0 : ((keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0));
+  const steer = blocked ? 0 : ((keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0));
 
   const maxMs = def.max / 3.6;
   const acc = def.acc * 0.45;
