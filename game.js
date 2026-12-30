@@ -131,6 +131,7 @@ let wetReflectionTarget = null, wetReflectionCamera = null, wetReflectionMatrix 
 let wetRoadMeshes = [], wetReflectionMaterials = [], wetFrame = 0;
 let carCubeTarget = null, carCubeCamera = null, carCubeFrame = 0;
 let rainLines = null, rainPositions = null, rainVelocities = [];
+let carBeamMeshes = [];
 let sun, moon, ambient;
 let skyMesh, skyMat, sunDisc, moonDisc;
 let seaMesh, cityMat;
@@ -2143,6 +2144,21 @@ function buildPlayerCar(def) {
     carLights.push(sp);
   }
 
+  // Fara ichidagi LED va tuman ichida ko'rinadigan yumshoq nur konuslari.
+  carBeamMeshes = [];
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffe7b5, transparent: true, opacity: 0.075,
+    depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+  for (const sx of [-1, 1]) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 1.55, 22, 28, 1, true), beamMat);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(sx * 0.48, 0.67, len * 0.42 + 10.8);
+    beam.renderOrder = 2;
+    beam.visible = false;
+    carGroup.add(beam);
+    carBeamMeshes.push(beam);
+  }
   // Avtomobil to'liq o'zimiz yasagan procedural geometriya; tashqi GLB ishlatilmaydi.
   setupCarReflection();
 }
@@ -2371,6 +2387,8 @@ function updateCamera(dt) {
     camera.updateProjectionMatrix();
     if (Math.abs(state.speed) > 4) orbit.yaw *= Math.exp(-dt * 1.6);
   } else {
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 65, 1 - Math.exp(-dt * 4));
+    camera.updateProjectionMatrix();
     const yawCam = avatar.yaw + orbit.yaw;
     const dx = Math.sin(yawCam), dz = Math.cos(yawCam);
     const horiz = Math.cos(orbit.pitch) * 5.4;
@@ -2389,6 +2407,7 @@ function syncCarVisual() {
   carGroup.rotation.y = state.yaw;
   const on = state.nightF > 0.25;
   for (const l of carLights) l.intensity = on ? 2.4 : 0;
+  carBeamMeshes.forEach(b => { b.visible = on; });
 }
 
 // ============================================================
@@ -2997,6 +3016,7 @@ function makeWetRoadMaterial(color, baseRoughness) {
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWetWorld = worldPosition.xyz;\nvWetReflectCoord = uReflectMatrix * worldPosition;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uWetReflection;\nuniform float uWetTime;\nuniform float uWetAmount;\nvarying vec4 vWetReflectCoord;\nvarying vec3 vWetWorld;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\\nfloat asphaltWear = sin(vWetWorld.x * 0.31) * cos(vWetWorld.z * 0.27);\\nroughnessFactor = clamp(roughnessFactor + abs(asphaltWear) * 0.12, 0.18, 0.92);')
       .replace('#include <output_fragment>', `
         vec2 wetUV = vWetReflectCoord.xy / max(vWetReflectCoord.w, 0.0001);
         float n1 = sin(vWetWorld.x * 0.17 + uWetTime * 0.12) * cos(vWetWorld.z * 0.13 - uWetTime * 0.09);
