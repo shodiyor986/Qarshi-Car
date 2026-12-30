@@ -127,6 +127,10 @@ function fuelName(f) {
 // 4. GLOBAL HOLAT
 // ============================================================
 let renderer, scene, camera, clock;
+let wetReflectionTarget = null, wetReflectionCamera = null, wetReflectionMatrix = new THREE.Matrix4();
+let wetRoadMeshes = [], wetReflectionMaterials = [], wetFrame = 0;
+let carCubeTarget = null, carCubeCamera = null, carCubeFrame = 0;
+let rainLines = null, rainPositions = null, rainVelocities = [];
 let sun, moon, ambient;
 let skyMesh, skyMat, sunDisc, moonDisc;
 let seaMesh, cityMat;
@@ -770,8 +774,8 @@ function setupRenderer() {
   // Shadow-map rendering is disabled for stable FPS on mid-range devices.
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.16;
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.08;
   document.body.appendChild(renderer.domElement);
 }
 
@@ -1027,14 +1031,14 @@ function buildRoadNetwork() {
   }
 
   const sideMat = new THREE.MeshStandardMaterial({ color: MAP.sidewalkColor, roughness: 0.86, side: THREE.DoubleSide });
-  const roadMat = new THREE.MeshStandardMaterial({ color: MAP.roadColor, roughness: 0.82, metalness: 0.03, side: THREE.DoubleSide });
-  const mainMat = new THREE.MeshStandardMaterial({ color: MAP.mainRoadColor, roughness: 0.78, metalness: 0.035, side: THREE.DoubleSide });
+  const roadMat = makeWetRoadMaterial(MAP.roadColor, 0.82);
+  const mainMat = makeWetRoadMaterial(MAP.mainRoadColor, 0.78);
   const markMat = new THREE.MeshBasicMaterial({ color: MAP.markingColor, side: THREE.DoubleSide });
 
   scene.add(sidewalkAcc.toMesh(sideMat));
-  scene.add(roadVAcc.toMesh(roadMat));
-  scene.add(roadHAcc.toMesh(roadMat));
-  scene.add(mainAcc.toMesh(mainMat));
+  const roadV = roadVAcc.toMesh(roadMat), roadH = roadHAcc.toMesh(roadMat), mainRoad = mainAcc.toMesh(mainMat);
+  wetRoadMeshes.push(roadV, roadH, mainRoad);
+  scene.add(roadV, roadH, mainRoad);
   scene.add(markAcc.toMesh(markMat));
 
   roadIndex = new SpatialHash(12);
@@ -2349,6 +2353,8 @@ function updateCamera(dt) {
       camera.position.set(state.pos.x + fx * 0.15 - rx * 0.35, 1.18, state.pos.z + fz * 0.15 - rz * 0.35);
       camLook.set(state.pos.x + fx * 14, 1.05, state.pos.z + fz * 14);
       camera.lookAt(camLook);
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 60 + 20 * clamp(Math.abs(state.speed) / (state.vehicleDef.max / 3.6), 0, 1), 1 - Math.exp(-dt * 4));
+      camera.updateProjectionMatrix();
       return;
     }
     const yawCam = state.yaw + orbit.yaw;
@@ -2360,6 +2366,8 @@ function updateCamera(dt) {
     _v2.set(state.pos.x + dx * 3, 1.25, state.pos.z + dz * 3);
     camLook.lerp(_v2, 1 - Math.exp(-dt * 9));
     camera.lookAt(camLook);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 60 + 20 * clamp(Math.abs(state.speed) / (state.vehicleDef.max / 3.6), 0, 1), 1 - Math.exp(-dt * 4));
+    camera.updateProjectionMatrix();
     if (Math.abs(state.speed) > 4) orbit.yaw *= Math.exp(-dt * 1.6);
   } else {
     const yawCam = avatar.yaw + orbit.yaw;
@@ -2962,6 +2970,164 @@ function bindInput() {
   renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 }
 
+
+// ============================================================
+// HO'L ASFALT: real-time planar reflection + procedural puddles
+// ============================================================
+function makeWetRoadMaterial(color, baseRoughness) {
+  const uniforms = {
+    uWetReflection: { value: null },
+    uReflectMatrix: { value: new THREE.Matrix4() },
+    uWetTime: { value: 0 },
+    uWetAmount: { value: 0.82 }
+  };
+  const mat = new THREE.MeshStandardMaterial({
+    color, roughness: Math.min(baseRoughness, 0.34), metalness: 0.16,
+    side: THREE.DoubleSide
+  });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uWetReflection = uniforms.uWetReflection;
+    shader.uniforms.uReflectMatrix = uniforms.uReflectMatrix;
+    shader.uniforms.uWetTime = uniforms.uWetTime;
+    shader.uniforms.uWetAmount = uniforms.uWetAmount;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vWetReflectCoord;\nvarying vec3 vWetWorld;\nuniform mat4 uReflectMatrix;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWetWorld = worldPosition.xyz;\nvWetReflectCoord = uReflectMatrix * worldPosition;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uWetReflection;\nuniform float uWetTime;\nuniform float uWetAmount;\nvarying vec4 vWetReflectCoord;\nvarying vec3 vWetWorld;')
+      .replace('#include <output_fragment>', `
+        vec2 wetUV = vWetReflectCoord.xy / max(vWetReflectCoord.w, 0.0001);
+        float n1 = sin(vWetWorld.x * 0.17 + uWetTime * 0.12) * cos(vWetWorld.z * 0.13 - uWetTime * 0.09);
+        float n2 = sin(vWetWorld.x * 0.047 + vWetWorld.z * 0.061 + uWetTime * 0.035);
+        float puddleMask = smoothstep(0.12, 0.78, n1 * 0.34 + n2 * 0.42 + 0.42);
+        float edgeFade = smoothstep(0.02, 0.16, wetUV.x) * smoothstep(0.02, 0.16, wetUV.y)
+                       * (1.0 - smoothstep(0.84, 0.99, wetUV.x)) * (1.0 - smoothstep(0.84, 0.99, wetUV.y));
+        vec3 wetReflection = texture2D(uWetReflection, clamp(wetUV, 0.001, 0.999)).rgb;
+        float grazing = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+        float reflectionMix = uWetAmount * edgeFade * (0.10 + puddleMask * 0.42 + grazing * 0.2);
+        outgoingLight = mix(outgoingLight, wetReflection, clamp(reflectionMix, 0.0, 0.68));
+        #include <output_fragment>
+      `);
+  };
+  mat.customProgramCacheKey = () => 'qarshi-wet-asphalt-v1';
+  wetReflectionMaterials.push(uniforms);
+  return mat;
+}
+
+function setupWetReflection() {
+  if (wetReflectionTarget) return;
+  wetReflectionTarget = new THREE.WebGLRenderTarget(768, 768, {
+    depthBuffer: true, stencilBuffer: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+  });
+  wetReflectionTarget.texture.colorSpace = THREE.SRGBColorSpace;
+  wetReflectionCamera = new THREE.PerspectiveCamera(65, 1, 0.5, VIEW.cameraFar);
+  wetReflectionMaterials.forEach(u => { u.uWetReflection.value = wetReflectionTarget.texture; });
+}
+
+function updateWetReflection() {
+  if (!renderer || !camera || !wetReflectionTarget || !wetReflectionCamera || !wetRoadMeshes.length) return;
+  if ((wetFrame++ % 3) !== 0) return;
+  const p = camera.position;
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  wetReflectionCamera.position.set(p.x, -p.y, p.z);
+  const target = new THREE.Vector3(p.x + dir.x * 30, -(p.y + dir.y * 30), p.z + dir.z * 30);
+  wetReflectionCamera.up.set(0, -1, 0);
+  wetReflectionCamera.lookAt(target);
+  wetReflectionCamera.near = camera.near;
+  wetReflectionCamera.far = camera.far;
+  wetReflectionCamera.fov = camera.fov;
+  wetReflectionCamera.updateProjectionMatrix();
+  wetReflectionCamera.updateMatrixWorld(true);
+  const bias = new THREE.Matrix4().set(
+    0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1
+  );
+  wetReflectionMatrix.multiplyMatrices(bias, wetReflectionCamera.projectionMatrix);
+  wetReflectionMatrix.multiply(wetReflectionCamera.matrixWorldInverse);
+  wetReflectionMaterials.forEach(u => {
+    u.uReflectMatrix.value.copy(wetReflectionMatrix);
+    u.uWetTime.value = simTime;
+  });
+  wetRoadMeshes.forEach(m => { m.visible = false; });
+  const oldTarget = renderer.getRenderTarget();
+  const oldAutoClear = renderer.autoClear;
+  renderer.autoClear = true;
+  renderer.setRenderTarget(wetReflectionTarget);
+  renderer.clear(true, true, true);
+  renderer.render(scene, wetReflectionCamera);
+  renderer.setRenderTarget(oldTarget);
+  renderer.autoClear = oldAutoClear;
+  wetRoadMeshes.forEach(m => { m.visible = true; });
+}
+
+function setupCarReflection() {
+  if (carCubeTarget) carCubeTarget.dispose();
+  carCubeTarget = new THREE.WebGLCubeRenderTarget(256, {
+    type: THREE.HalfFloatType, generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter
+  });
+  carCubeCamera = new THREE.CubeCamera(0.1, 180, carCubeTarget);
+  scene.add(carCubeCamera);
+  carGroup.traverse(o => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach(m => {
+      if (m && m.isMeshPhysicalMaterial && m.clearcoat !== undefined) {
+        m.envMap = carCubeTarget.texture;
+        m.envMapIntensity = 1.1;
+        m.needsUpdate = true;
+      }
+    });
+  });
+}
+
+function updateCarReflection() {
+  if (!carCubeCamera || !state.inCar || Math.abs(state.speed) < 0.25) return;
+  if ((carCubeFrame++ % 24) !== 0) return;
+  carCubeCamera.position.set(state.pos.x, 1.25, state.pos.z);
+  carCubeCamera.updateMatrixWorld(true);
+  carGroup.visible = false;
+  carCubeCamera.update(renderer, scene);
+  carGroup.visible = true;
+}
+
+function buildRain() {
+  const count = 520;
+  rainPositions = new Float32Array(count * 6);
+  rainVelocities = [];
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() - 0.5) * 90, y = Math.random() * 38 + 2, z = (Math.random() - 0.5) * 90;
+    const k = i * 6;
+    rainPositions[k] = x; rainPositions[k+1] = y; rainPositions[k+2] = z;
+    rainPositions[k+3] = x - 0.08; rainPositions[k+4] = y - 0.75; rainPositions[k+5] = z - 0.04;
+    rainVelocities.push({ x, y, z, speed: 15 + Math.random() * 10 });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  rainLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+    color: 0xb8d9ed, transparent: true, opacity: 0.28,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  rainLines.frustumCulled = false;
+  scene.add(rainLines);
+}
+
+function updateRain(dt) {
+  if (!rainLines || !rainPositions) return;
+  const cx = state.inCar ? state.pos.x : avatar.pos.x;
+  const cz = state.inCar ? state.pos.z : avatar.pos.z;
+  for (let i = 0; i < rainVelocities.length; i++) {
+    const v = rainVelocities[i];
+    v.y -= v.speed * dt;
+    if (v.y < 0) { v.y = 25 + Math.random() * 18; v.x = (Math.random()-.5)*90; v.z = (Math.random()-.5)*90; }
+    const k = i * 6;
+    rainPositions[k] = cx + v.x; rainPositions[k+1] = v.y; rainPositions[k+2] = cz + v.z;
+    rainPositions[k+3] = cx + v.x - 0.08; rainPositions[k+4] = v.y - 0.75; rainPositions[k+5] = cz + v.z - 0.04;
+  }
+  rainLines.geometry.attributes.position.needsUpdate = true;
+}
+
 // ============================================================
 // 21. ASOSIY TSIKL
 // ============================================================
@@ -2989,12 +3155,15 @@ function animate() {
   updateFireworks(dt);
   updateCamera(dt);
   updateSky(dt);
+  updateRain(dt);
+  updateCarReflection();
   updateNearbyStreetLights();
   syncCarVisual();
   updateInteractions();
   updateHUD(dt);
   drawMinimap();
 
+  updateWetReflection();
   renderer.render(scene, camera);
   drawCalls = renderer.info.render.calls;
 
@@ -3015,6 +3184,8 @@ async function init() {
   setupRenderer();
   setupScene();
   buildSky();
+  setupWetReflection();
+  buildRain();
 
   // Sana: qish / yangi yil
   const now = new Date();
@@ -3045,6 +3216,7 @@ async function init() {
   carGroup = new THREE.Group();
   scene.add(carGroup);
   buildPlayerCar(state.vehicleDef);
+  setupCarReflection();
   syncCarVisual();
 
   ensureUI();
