@@ -705,22 +705,28 @@ function makeFallbackCar(color, len, modelKey = 'sedan') {
     roundedBox(0.035,0.105,0.16,0.025,glass,[s*(width/2+0.215),1.26,len*0.31]);
   }
 
-  // To'rt g'ildirak: rezina, disk, markaz va boltlar.
+  // To'rt g'ildirak: har biri alohida aylanuvchi o'q/pivot bilan.
   const wheelGroup=new THREE.Group(); wheelGroup.name='wheels';
+  const wheelPivots=[];
   root.add(wheelGroup);
   for(const z of [frontWheel,rearWheel]){
-    for(const s of [-1,1]){
-      const x=s*wheelZ;
-      const tire=addMesh(new THREE.CylinderGeometry(wheelR,wheelR,0.22,32,1,false),rubber,[x,wheelY,z],wheelGroup,'rubber-tire');
+    for(const sideSign of [-1,1]){
+      const x=sideSign*wheelZ;
+      const pivot=new THREE.Group();
+      pivot.position.set(x,wheelY,z);
+      pivot.userData.radius=wheelR;
+      wheelGroup.add(pivot);
+      wheelPivots.push(pivot);
+      const tire=addMesh(new THREE.CylinderGeometry(wheelR,wheelR,0.22,32,1,false),rubber,[0,0,0],pivot,'rubber-tire');
       tire.rotation.z=Math.PI/2;
-      const rim=addMesh(new THREE.CylinderGeometry(wheelR*0.68,wheelR*0.68,0.235,24),chrome,[x,wheelY,z],wheelGroup,'alloy-wheel');
+      const rim=addMesh(new THREE.CylinderGeometry(wheelR*0.68,wheelR*0.68,0.235,24),chrome,[0,0,0],pivot,'alloy-wheel');
       rim.rotation.z=Math.PI/2;
-      const hub=addMesh(new THREE.CylinderGeometry(0.085,0.085,0.245,16),trim,[x,wheelY,z],wheelGroup);
+      const hub=addMesh(new THREE.CylinderGeometry(0.085,0.085,0.245,16),trim,[0,0,0],pivot);
       hub.rotation.z=Math.PI/2;
       for(let k=0;k<8;k++){
-        const a=k*Math.PI/4;
-        const bolt=addMesh(new THREE.SphereGeometry(0.018,6,5),chrome,
-          [x+s*0.123,wheelY+Math.sin(a)*0.12,z+Math.cos(a)*0.12],wheelGroup);
+        const angle=k*Math.PI/4;
+        addMesh(new THREE.SphereGeometry(0.018,6,5),chrome,
+          [sideSign*0.123,Math.sin(angle)*0.12,Math.cos(angle)*0.12],pivot);
       }
     }
   }
@@ -740,6 +746,7 @@ function makeFallbackCar(color, len, modelKey = 'sedan') {
   for(const s of [-1,1]) tube([[s*0.34,1.05,len*0.32],[s*0.12,1.09,len*0.32]],0.012,trim);
 
   root.userData.wheelGroup=wheelGroup;
+  root.userData.wheelPivots=wheelPivots;
   root.userData.modelKey=modelKey;
   return root;
 }
@@ -2405,6 +2412,9 @@ function syncCarVisual() {
   if (!carGroup) return;
   carGroup.position.copy(state.pos);
   carGroup.rotation.y = state.yaw;
+  const fallback = carGroup.getObjectByName('fallback');
+  const wheelPivots = fallback && fallback.userData.wheelPivots;
+  if (wheelPivots) wheelPivots.forEach(p => { p.rotation.x = (state.speed * simTime) / Math.max(0.2, p.userData.radius); });
   const on = state.nightF > 0.25;
   for (const l of carLights) l.intensity = on ? 2.4 : 0;
   carBeamMeshes.forEach(b => { b.visible = on; });
