@@ -2144,6 +2144,7 @@ function buildPlayerCar(def) {
   }
 
   // Avtomobil to'liq o'zimiz yasagan procedural geometriya; tashqi GLB ishlatilmaydi.
+  setupCarReflection();
 }
 
 function buildAvatar() {
@@ -2981,6 +2982,7 @@ function makeWetRoadMaterial(color, baseRoughness) {
     uWetTime: { value: 0 },
     uWetAmount: { value: 0.82 }
   };
+  if (wetReflectionTarget) uniforms.uWetReflection.value = wetReflectionTarget.texture;
   const mat = new THREE.MeshStandardMaterial({
     color, roughness: Math.min(baseRoughness, 0.34), metalness: 0.16,
     side: THREE.DoubleSide
@@ -3062,6 +3064,7 @@ function updateWetReflection() {
 }
 
 function setupCarReflection() {
+  if (carCubeCamera) scene.remove(carCubeCamera);
   if (carCubeTarget) carCubeTarget.dispose();
   carCubeTarget = new THREE.WebGLCubeRenderTarget(256, {
     type: THREE.HalfFloatType, generateMipmaps: true,
@@ -3083,7 +3086,7 @@ function setupCarReflection() {
 }
 
 function updateCarReflection() {
-  if (!carCubeCamera || !state.inCar || Math.abs(state.speed) < 0.25) return;
+  if (!carCubeCamera || !state.inCar) return;
   if ((carCubeFrame++ % 24) !== 0) return;
   carCubeCamera.position.set(state.pos.x, 1.25, state.pos.z);
   carCubeCamera.updateMatrixWorld(true);
@@ -3216,7 +3219,6 @@ async function init() {
   carGroup = new THREE.Group();
   scene.add(carGroup);
   buildPlayerCar(state.vehicleDef);
-  setupCarReflection();
   syncCarVisual();
 
   ensureUI();
