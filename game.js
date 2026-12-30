@@ -79,11 +79,7 @@ const SALON_SPOTS = [
 // ============================================================
 const gltfLoader = new GLTFLoader();
 
-const CAR_GLB = {
-  van:   'https://cdn.mint.gg/owned-artifacts/beac1d17f8d07ceb874b8255778b36dfd1faed303fea0b430b7b2ac3fbebce0c',
-  hatch: 'https://cdn.mint.gg/owned-artifacts/dad48eff30179579d60783af77430167b8331effeb817a29acf9330d67e6f2c1',
-  sedan: 'https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922'
-};
+// Avtomobil GLB manbalari ataylab olib tashlangan: barcha mashinalar o'zimizning geometriyamiz.
 
 const WORLD_GLB = {
   houseA: 'https://screenrove.com/assets/files/kenney-city-kit-commercial/building-i-city-kit-commercial-kenney.glb',
@@ -566,43 +562,181 @@ function makeCarTemplate(gltfScene, length) {
   return holder;
 }
 
-const carTemplateCache = new Map();
-async function getCarTemplate(key, length) {
-  const ck = key + ':' + length;
-  if (carTemplateCache.has(ck)) return carTemplateCache.get(ck);
-  const gltf = await loadGLB(CAR_GLB[key]);
-  const tpl = gltf ? makeCarTemplate(gltf.scene, length) : null;
-  carTemplateCache.set(ck, tpl);
-  return tpl;
-}
+// ============================================================
+// O'ZIMIZ YASAGAN PROCEDURAL AVTOMOBIL MODELLARI
+// Tashqi GLB avtomobil modellari ishlatilmaydi.
+// Barcha kuzov, oyna, g'ildirak va chiroqlar Three.js geometriyasidan quriladi.
+// ============================================================
+function makeFallbackCar(color, len, modelKey = 'sedan') {
+  const root = new THREE.Group();
+  root.name = 'procedural-car-' + modelKey;
+  const paint = new THREE.MeshPhysicalMaterial({
+    color, metalness: 0.5, roughness: 0.4, clearcoat: 1,
+    clearcoatRoughness: 0.03, envMapIntensity: 1.15
+  });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x171a1e, roughness: 0.82 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.94 });
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: 0x182a39, metalness: 0.18, roughness: 0.12,
+    clearcoat: 0.8, clearcoatRoughness: 0.08
+  });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xb8c1c8, metalness: 0.82, roughness: 0.24 });
+  const lampGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xe9f4ff, metalness: 0.18, roughness: 0.08,
+    clearcoat: 1, emissive: 0x27231a, emissiveIntensity: 0.18
+  });
+  const redGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xb20e12, roughness: 0.18, clearcoat: 1,
+    emissive: 0x300000, emissiveIntensity: 0.25
+  });
+  const blackGlass = new THREE.MeshStandardMaterial({ color: 0x080d12, metalness: 0.35, roughness: 0.3 });
 
-// Zaxira avtomobil (GLB yuklanmasa)
-function makeFallbackCar(color, len) {
-  const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.3, clearcoat: 1 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.85 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fd0e0, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.6 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(len * 0.42, 0.55, len), paint);
-  body.position.y = 0.75; body.castShadow = true; g.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(len * 0.36, 0.5, len * 0.5), glass);
-  cabin.position.set(0, 1.25, -len * 0.05); g.add(cabin);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(len * 0.37, 0.08, len * 0.52), paint);
-  roof.position.set(0, 1.53, -len * 0.05); g.add(roof);
-  const wg = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12); wg.rotateZ(Math.PI / 2);
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    const w = new THREE.Mesh(wg, dark);
-    w.position.set(sx * len * 0.22, 0.34, sz * len * 0.32);
-    w.castShadow = true; g.add(w);
+  const van = modelKey === 'van';
+  const hatch = modelKey === 'hatch';
+  const width = van ? 1.62 : hatch ? 1.58 : 1.68;
+  const wheelR = van ? 0.39 : 0.36;
+  const wheelX = len * (van ? 0.32 : 0.34);
+  const wheelZ = width * 0.5 + 0.015;
+  const wheelY = wheelR + 0.055;
+
+  function addMesh(geo, mat, pos, parent = root, name = '') {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(pos[0], pos[1], pos[2]);
+    m.name = name;
+    m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
   }
-  const hl = new THREE.MeshStandardMaterial({ color: 0xfff4d0, emissive: 0xfff0c0, emissiveIntensity: 0.6 });
-  const tl = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
-  for (const sx of [-1, 1]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), hl);
-    h.position.set(sx * len * 0.15, 0.78, len / 2 + 0.01); g.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), tl);
-    t.position.set(sx * len * 0.15, 0.8, -len / 2 - 0.01); g.add(t);
+  function roundedBox(w,h,d,r,mat,pos,parent=root) {
+    const shape = new THREE.Shape();
+    const x=-w/2,y=-h/2;
+    shape.moveTo(x+r,y); shape.lineTo(x+w-r,y); shape.quadraticCurveTo(x+w,y,x+w,y+r);
+    shape.lineTo(x+w,y+h-r); shape.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    shape.lineTo(x+r,y+h); shape.quadraticCurveTo(x,y+h,x,y+h-r);
+    shape.lineTo(x,y+r); shape.quadraticCurveTo(x,y,x+r,y);
+    const geo = new THREE.ExtrudeGeometry(shape,{depth:d-2*r,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:r,bevelThickness:r,curveSegments:8});
+    geo.translate(0,0,-(d-2*r)/2);
+    return addMesh(geo,mat,pos,parent);
   }
-  return g;
+  function tube(points, radius, mat, parent=root) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    return addMesh(new THREE.TubeGeometry(curve, Math.max(12,points.length*5),radius,7,false),mat,[0,0,0],parent);
+  }
+
+  // Uzluksiz yon siluet: bevel yumaloqligi va g'ildirak arkalari.
+  const side = new THREE.Shape();
+  const rear=-len/2, front=len/2;
+  const archR=wheelR+0.105, rearWheel=-wheelX, frontWheel=wheelX;
+  side.moveTo(rear,0.39);
+  side.lineTo(rear, van?1.53:1.12);
+  if(van){
+    side.quadraticCurveTo(rear,1.68,rear+0.18,1.7);
+    side.lineTo(front-0.22,1.7);
+    side.quadraticCurveTo(front,1.68,front,1.48);
+  } else if(hatch){
+    side.quadraticCurveTo(rear+0.05,1.28,rear+0.35,1.32);
+    side.lineTo(front-0.35,1.56);
+    side.quadraticCurveTo(front-0.05,1.55,front,1.25);
+  } else {
+    side.lineTo(rear+0.28,1.18);
+    side.lineTo(rear+0.68,1.22);
+    side.lineTo(front-0.7,1.22);
+    side.lineTo(front-0.24,1.13);
+    side.quadraticCurveTo(front,1.1,front,0.42);
+  }
+  side.lineTo(front,0.39);
+  // oldingi va orqa g'ildirak arkalari konturi
+  for(const cx of [frontWheel,rearWheel]){
+    side.lineTo(cx+archR,0.39);
+    side.absarc(cx,0.39,archR,0,Math.PI,false);
+    side.lineTo(cx-archR,0.39);
+  }
+  side.lineTo(rear,0.39);
+  const bodyGeo = new THREE.ExtrudeGeometry(side,{
+    depth:width-0.12, bevelEnabled:true, bevelSegments:4,
+    steps:1, bevelSize:0.045, bevelThickness:0.045, curveSegments:16
+  });
+  bodyGeo.translate(0,0,-(width-0.12)/2);
+  bodyGeo.rotateY(-Math.PI/2);
+  const body=addMesh(bodyGeo,paint,[0,0,0],root,'smooth-painted-body');
+  body.material=paint;
+
+  // Pastki kuzov yubkasi, old/orqa bamperlar
+  roundedBox(width*0.98,0.18,len*0.88,0.055,trim,[0,0.43,0]);
+  roundedBox(width*0.98,0.19,0.22,0.055,trim,[0,0.48,len*0.49]);
+  roundedBox(width*0.98,0.19,0.22,0.055,trim,[0,0.48,-len*0.49]);
+
+  // Kabina tomi va oynalar — alohida meshlar.
+  if(van){
+    roundedBox(width*0.88,0.12,len*0.62,0.055,paint,[0,1.69,-len*0.015]);
+    for(const sideSign of [-1,1]){
+      roundedBox(0.035,0.66,len*0.25,0.035,glass,[sideSign*(width/2-0.012),1.27,len*0.16]);
+      roundedBox(0.035,0.66,len*0.22,0.035,glass,[sideSign*(width/2-0.012),1.27,-len*0.17]);
+    }
+    roundedBox(width*0.76,0.62,0.035,0.04,glass,[0,1.28,len*0.495]);
+    roundedBox(width*0.76,0.62,0.035,0.04,glass,[0,1.28,-len*0.495]);
+  } else {
+    roundedBox(width*0.82,0.1,len*0.42,0.05,paint,[0,1.48,-len*0.04]);
+    roundedBox(width*0.78,0.43,0.035,0.035,glass,[0,1.28,len*0.29]);
+    roundedBox(width*0.78,0.39,0.035,0.035,glass,[0,1.26,-len*0.28]);
+    for(const s of [-1,1]) roundedBox(0.035,0.35,len*0.25,0.025,glass,[s*(width/2-0.012),1.27,0]);
+  }
+
+  // Eshik va kapot choklari: ingichka, kuzov rangidan to'qroq rezina tirqish.
+  const seamMat=new THREE.MeshStandardMaterial({color:0x33383d,roughness:0.72});
+  for(const s of [-1,1]){
+    const x=s*(width/2+0.012);
+    tube([[x,0.53,-len*0.18],[x,0.92,-len*0.18],[x,1.2,-len*0.18]],0.009,seamMat);
+    tube([[x,0.53,len*0.19],[x,0.95,len*0.19],[x,1.2,len*0.19]],0.009,seamMat);
+    roundedBox(0.025,0.07,0.18,0.012,chrome,[s*(width/2+0.025),0.98,-len*0.02]);
+    // G'ildirak arka qoplamasining yumaloq lablari
+    for(const cz of [frontWheel,rearWheel]){
+      const pts=[];
+      for(let i=0;i<=20;i++){const a=Math.PI*i/20;pts.push([s*(width/2+0.02),0.39+archR*Math.sin(a),cz+archR*Math.cos(a)]);}
+      tube(pts,0.026,paint);
+    }
+    // Yon ko'zgular
+    roundedBox(0.18,0.13,0.22,0.045,trim,[s*(width/2+0.12),1.25,len*0.31]);
+    roundedBox(0.035,0.105,0.16,0.025,glass,[s*(width/2+0.215),1.26,len*0.31]);
+  }
+
+  // To'rt g'ildirak: rezina, disk, markaz va boltlar.
+  const wheelGroup=new THREE.Group(); wheelGroup.name='wheels';
+  root.add(wheelGroup);
+  for(const z of [frontWheel,rearWheel]){
+    for(const s of [-1,1]){
+      const x=s*wheelZ;
+      const tire=addMesh(new THREE.CylinderGeometry(wheelR,wheelR,0.22,32,1,false),rubber,[x,wheelY,z],wheelGroup,'rubber-tire');
+      tire.rotation.z=Math.PI/2;
+      const rim=addMesh(new THREE.CylinderGeometry(wheelR*0.68,wheelR*0.68,0.235,24),chrome,[x,wheelY,z],wheelGroup,'alloy-wheel');
+      rim.rotation.z=Math.PI/2;
+      const hub=addMesh(new THREE.CylinderGeometry(0.085,0.085,0.245,16),trim,[x,wheelY,z],wheelGroup);
+      hub.rotation.z=Math.PI/2;
+      for(let k=0;k<8;k++){
+        const a=k*Math.PI/4;
+        const bolt=addMesh(new THREE.SphereGeometry(0.018,6,5),chrome,
+          [x+s*0.123,wheelY+Math.sin(a)*0.12,z+Math.cos(a)*0.12],wheelGroup);
+      }
+    }
+  }
+
+  // Oldingi panjara, emblem, alohida faralar va orqa fonarlar.
+  roundedBox(width*0.42,0.22,0.045,0.035,blackGlass,[0,0.78,len*0.505]);
+  for(let i=0;i<5;i++) roundedBox(width*0.38,0.012,0.018,0.006,chrome,[0,0.70+i*0.04,len*0.532]);
+  roundedBox(0.16,0.09,0.025,0.025,chrome,[0,0.82,len*0.54]);
+  for(const s of [-1,1]){
+    roundedBox(0.34,0.2,0.055,0.065,chrome,[s*width*0.34,0.91,len*0.505]);
+    roundedBox(0.29,0.15,0.06,0.055,lampGlass,[s*width*0.34,0.91,len*0.52]);
+    roundedBox(0.25,0.13,0.035,0.045,redGlass,[s*width*0.37,0.9,-len*0.505]);
+    roundedBox(0.16,0.055,0.025,0.018,lampGlass,[s*width*0.37,0.77,-len*0.51]);
+  }
+  // Raqam belgisi va oynatozalagichlar
+  roundedBox(0.42,0.12,0.025,0.018,trim,[0,0.57,len*0.515]);
+  for(const s of [-1,1]) tube([[s*0.34,1.05,len*0.32],[s*0.12,1.09,len*0.32]],0.012,trim);
+
+  root.userData.wheelGroup=wheelGroup;
+  root.userData.modelKey=modelKey;
+  return root;
 }
 
 function makeLabelSprite(text, bg) {
@@ -1602,20 +1736,11 @@ function buildJobPOIs() {
   }
 }
 
-async function buildDisplayCars() {
-  const [tS, tH, tV] = await Promise.all([
-    getCarTemplate('sedan', 4.5),
-    getCarTemplate('hatch', 3.9),
-    getCarTemplate('van', 4.1)
-  ]);
-  const tplByKey = { sedan: tS, hatch: tH, van: tV };
+function buildDisplayCars() {
   for (const sl of salons) {
     const keys = sl.type === 'national' ? ['van', 'hatch', 'sedan'] : ['hatch', 'sedan', 'sedan'];
     keys.forEach((key, i) => {
-      const tpl = tplByKey[key];
-      let mesh;
-      if (tpl) mesh = tpl.clone(true);
-      else mesh = makeFallbackCar(sl.type === 'national' ? 0xd0d0d0 : 0x40a060, 4.2);
+      const mesh = makeFallbackCar(sl.type === 'national' ? 0xd0d0d0 : 0x40a060, key === 'van' ? 4.1 : key === 'hatch' ? 3.9 : 4.5, key);
       mesh.position.set(sl.x - 9 + i * 9, 0, sl.z + 17);
       mesh.rotation.y = Math.PI;
       scene.add(mesh);
@@ -1876,7 +2001,7 @@ function buildNPCs() {
  const colors=[0x8a8f98,0xb0b4bb,0x2f3b52,0x7a2e2e,0x2e6b4f,0xd9d9d9,0xe8e8e8,0x345a82];
  const near=nearbyRoadRuns(100,1250),pool=near.length?near:usable.map(run=>({run,dist:run.length*.5}));
  for(let i=0;i<34;i++){const pick=pool[i%pool.length],run=pick.run,dir=i%2?1:-1;
-  const mesh=makeFallbackCar(colors[i%colors.length],3.8+(i%4)*.16);
+  const mesh=makeFallbackCar(colors[i%colors.length],3.8+(i%4)*.16,'sedan');
   mesh.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
   scene.add(mesh);npcCars.push({run,dist:clamp(pick.dist+(i-16)*24,0,run.length),dir,
    speed:8+hashRand(i*13.1+5.9)*9,lane:dir*Math.max(1.2,run.width*.2),mesh});
@@ -1998,7 +2123,7 @@ function buildPlayerCar(def) {
   const len = lenMap[def.modelKey] || 4.2;
 
   // Zaxira avtomobil darhol ko‘rinadi
-  const fb = makeFallbackCar(def.color, len);
+  const fb = makeFallbackCar(def.color, len, def.modelKey);
   fb.name = 'fallback';
   carGroup.add(fb);
 
@@ -2014,16 +2139,7 @@ function buildPlayerCar(def) {
     carLights.push(sp);
   }
 
-  // GLB model bilan almashtirish (model o‘zgartirilmaydi)
-  getCarTemplate(def.modelKey, len).then(tpl => {
-    if (!tpl) return;
-    if (state.vehicleDef !== def) return;
-    const m = tpl.clone(true);
-    m.name = 'glb';
-    const old = carGroup.getObjectByName('fallback');
-    if (old) carGroup.remove(old);
-    carGroup.add(m);
-  });
+  // Avtomobil to'liq o'zimiz yasagan procedural geometriya; tashqi GLB ishlatilmaydi.
 }
 
 function buildAvatar() {
