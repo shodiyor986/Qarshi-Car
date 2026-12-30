@@ -3016,7 +3016,7 @@ function makeWetRoadMaterial(color, baseRoughness) {
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWetWorld = worldPosition.xyz;\nvWetReflectCoord = uReflectMatrix * worldPosition;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uWetReflection;\nuniform float uWetTime;\nuniform float uWetAmount;\nvarying vec4 vWetReflectCoord;\nvarying vec3 vWetWorld;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\\nfloat asphaltWear = sin(vWetWorld.x * 0.31) * cos(vWetWorld.z * 0.27);\\nroughnessFactor = clamp(roughnessFactor + abs(asphaltWear) * 0.12, 0.18, 0.92);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat asphaltWear = sin(vWetWorld.x * 0.31) * cos(vWetWorld.z * 0.27);\nroughnessFactor = clamp(roughnessFactor + abs(asphaltWear) * 0.12, 0.18, 0.92);')
       .replace('#include <output_fragment>', `
         vec2 wetUV = vWetReflectCoord.xy / max(vWetReflectCoord.w, 0.0001);
         float n1 = sin(vWetWorld.x * 0.17 + uWetTime * 0.12) * cos(vWetWorld.z * 0.13 - uWetTime * 0.09);
