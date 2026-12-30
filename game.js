@@ -630,14 +630,14 @@ function makeLabelSprite(text, bg) {
 // 7. RENDERER / SCENE / SKY
 // ============================================================
 function setupRenderer() {
-  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.82));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   // Shadow-map rendering is disabled for stable FPS on mid-range devices.
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.16;
   document.body.appendChild(renderer.domElement);
 }
 
@@ -838,7 +838,7 @@ function buildCityGround() {
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 3, bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
-  cityMat = new THREE.MeshStandardMaterial({ color: MAP.cityColor, roughness: 0.95 });
+  cityMat = new THREE.MeshStandardMaterial({ color: MAP.cityColor, roughness: 0.9 });
   const mesh = new THREE.Mesh(geo, cityMat);
   mesh.position.y = -3;
   mesh.receiveShadow = true;
@@ -889,11 +889,12 @@ function buildRoadNetwork() {
     markAcc.add(offsetPolyline(run.points, run.width / 2 - 0.45), 0.12, 0.075);
     markAcc.add(offsetPolyline(run.points, -(run.width / 2 - 0.45)), 0.12, 0.075);
     if (run.main) addDashed(markAcc, run.points, 0.3, 3.5, 5, 0.085);
+    else addDashed(markAcc, run.points, 0.13, 2.0, 7.5, 0.078);
   }
 
-  const sideMat = new THREE.MeshStandardMaterial({ color: MAP.sidewalkColor, roughness: 0.95, side: THREE.DoubleSide });
-  const roadMat = new THREE.MeshStandardMaterial({ color: MAP.roadColor, roughness: 0.95, side: THREE.DoubleSide });
-  const mainMat = new THREE.MeshStandardMaterial({ color: MAP.mainRoadColor, roughness: 0.92, side: THREE.DoubleSide });
+  const sideMat = new THREE.MeshStandardMaterial({ color: MAP.sidewalkColor, roughness: 0.86, side: THREE.DoubleSide });
+  const roadMat = new THREE.MeshStandardMaterial({ color: MAP.roadColor, roughness: 0.82, metalness: 0.03, side: THREE.DoubleSide });
+  const mainMat = new THREE.MeshStandardMaterial({ color: MAP.mainRoadColor, roughness: 0.78, metalness: 0.035, side: THREE.DoubleSide });
   const markMat = new THREE.MeshBasicMaterial({ color: MAP.markingColor, side: THREE.DoubleSide });
 
   scene.add(sidewalkAcc.toMesh(sideMat));
