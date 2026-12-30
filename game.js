@@ -2386,13 +2386,13 @@ function updateCamera(dt) {
     const horiz = Math.cos(orbit.pitch) * orbit.dist;
     const height = 1.7 + Math.sin(orbit.pitch) * orbit.dist;
     _v1.set(state.pos.x - dx * horiz, height, state.pos.z - dz * horiz);
-    camera.position.lerp(_v1, 1 - Math.exp(-dt * 7));
+    camera.position.lerp(_v1, 1 - Math.exp(-dt * (state.cameraMode === 'orbit' ? 12 : 7)));
     _v2.set(state.pos.x + dx * 3, 1.25, state.pos.z + dz * 3);
     camLook.lerp(_v2, 1 - Math.exp(-dt * 9));
     camera.lookAt(camLook);
     camera.fov = THREE.MathUtils.lerp(camera.fov, 60 + 20 * clamp(Math.abs(state.speed) / (state.vehicleDef.max / 3.6), 0, 1), 1 - Math.exp(-dt * 4));
     camera.updateProjectionMatrix();
-    if (Math.abs(state.speed) > 4) orbit.yaw *= Math.exp(-dt * 1.6);
+    if (state.cameraMode !== 'orbit' && Math.abs(state.speed) > 4) orbit.yaw *= Math.exp(-dt * 1.6);
   } else {
     camera.fov = THREE.MathUtils.lerp(camera.fov, 65, 1 - Math.exp(-dt * 4));
     camera.updateProjectionMatrix();
@@ -2729,8 +2729,11 @@ function toggleCar() {
 
 function toggleCamera() {
   if (!state.inCar) return;
-  state.cameraMode = state.cameraMode === 'third' ? 'cabin' : 'third';
-  toast(state.cameraMode === 'cabin' ? 'Kamera: salon ichi' : 'Kamera: uchinchi shaxs');
+  const modes = ['third', 'cabin', 'orbit'];
+  const labels = { third: 'Kamera: orqadan', cabin: 'Kamera: salon ichi', orbit: 'Kamera: 360° aylantirish — sichqonchani torting' };
+  const i = modes.indexOf(state.cameraMode);
+  state.cameraMode = modes[(i + 1) % modes.length];
+  toast(labels[state.cameraMode]);
 }
 
 function resetToRoad() {
@@ -2980,21 +2983,30 @@ function bindInput() {
 
   let dragging = false, lastX = 0, lastY = 0;
   renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (state.cameraMode !== 'orbit' || state.menuOpen) return;
     startCityAudio();
-    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    dragging = true;
+    lastX = e.clientX; lastY = e.clientY;
+    renderer.domElement.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
   });
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!dragging || state.cameraMode !== 'orbit') return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
-    orbit.yaw = clamp(orbit.yaw - dx * 0.004, -Math.PI, Math.PI);
-    orbit.pitch = clamp(orbit.pitch + dy * 0.003, -0.1, 1.1);
+    // Gorizontal harakat: to‘liq 360° va undan ortiq aylanish.
+    orbit.yaw -= dx * 0.006;
+    orbit.pitch = clamp(orbit.pitch + dy * 0.004, -0.12, 1.28);
   });
-  window.addEventListener('pointerup', () => { dragging = false; });
+  const stopOrbitDrag = () => { dragging = false; };
+  renderer.domElement.addEventListener('pointerup', stopOrbitDrag);
+  renderer.domElement.addEventListener('pointercancel', stopOrbitDrag);
+  window.addEventListener('blur', stopOrbitDrag);
 
   renderer.domElement.addEventListener('wheel', (e) => {
+    if (state.cameraMode !== 'orbit') return;
     e.preventDefault();
-    orbit.dist = clamp(orbit.dist + e.deltaY * 0.01, 5, 20);
+    orbit.dist = clamp(orbit.dist + e.deltaY * 0.012, 4.5, 28);
   }, { passive: false });
 
   renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
